@@ -393,7 +393,8 @@ export async function addFile({ customerId, label, storageKey, originalName, mim
 
 /** Remember the standard PDF made for a file (made at upload, or later for older files). */
 export async function setFilePdf(fileId, pdfStorageKey) {
-  await query('UPDATE customer_files SET pdf_storage_key = $1 WHERE id = $2', [pdfStorageKey, toId(fileId)]);
+  // pdf_plain: made without the watermark (customer documents stay exactly as the customer gave them)
+  await query('UPDATE customer_files SET pdf_storage_key = $1, pdf_plain = true WHERE id = $2', [pdfStorageKey, toId(fileId)]);
 }
 
 export async function getFiles(customerId) {

@@ -11,7 +11,7 @@ import {
   validateSubmission, statusAfterSubmit, parseCustomerImport, detectFileType, jpegsToPdf, documentPdf, completeness, mergeData, stageOf,
   FILE_LABELS, MAX_FILE_BYTES, SALESMAN_TYPES,
 } from './logic.js';
-import { saveFile, readFile } from './storage.js';
+import { saveFile, readFile, removeFile } from './storage.js';
 import * as tdb from '../tasks/tasks.js';
 import { notify, managers } from '../notify/notify.js';
 import { workbook } from './xlsx.js';
@@ -122,7 +122,8 @@ async function buildDocumentPdf(db, row, file) {
   const foot = await companyFooter(db);
   return documentPdf(
     pages.map((jpeg, i) => ({ jpeg, header: documentHeader(row, file, i, pages.length) })),
-    { title: `${latinOr(row.name, `Customer ${row.id}`)} - ${DOC_TITLES[file.label] || file.label}`, ...foot }
+    // No watermark on the customer's own documents (CR, VAT, photos): they stay as the customer gave them
+    { title: `${latinOr(row.name, `Customer ${row.id}`)} - ${DOC_TITLES[file.label] || file.label}`, ...foot, watermark: false }
   );
 }
 
@@ -860,12 +861,16 @@ export function registerCustomerRoutes(app, { authMiddleware, requirePermission,
     const row = await cdb.getCustomerRow(req.params.id);
     if (!row) return res.status(404).json({ error: 'Customer not found.' });
     let pdf = null;
-    if (f.pdf_storage_key) {
+    if (f.pdf_storage_key && f.pdf_plain) {
       try { pdf = readFile(f.pdf_storage_key); } catch { pdf = null; }
     }
     if (!pdf) {
       pdf = await buildDocumentPdf(db, row, f);
-      if (pdf) await cdb.setFilePdf(f.id, saveFile(pdf, 'pdf'));
+      if (pdf) {
+        const oldKey = f.pdf_storage_key; // an earlier PDF made with the watermark
+        await cdb.setFilePdf(f.id, saveFile(pdf, 'pdf'));
+        if (oldKey) removeFile(oldKey);
+      }
     }
     if (!pdf) pdf = readFile(f.storage_key); // an older PDF upload: the original
     res.setHeader('Content-Type', 'application/pdf');
@@ -888,7 +893,7 @@ export function registerCustomerRoutes(app, { authMiddleware, requirePermission,
       if (imgs.length) imgs.forEach((jpeg, i) => pages.push({ jpeg, header: documentHeader(row, f, i, imgs.length) }));
       else pages.push({ header: documentHeader(row, f, 0, 1), note: 'This document was uploaded as a PDF file. Download it on its own from the customer page.' });
     }
-    const pdf = documentPdf(pages, { title: `${latinOr(row.name, `Customer ${row.id}`)} - documents`, ...(await companyFooter(db)) });
+    const pdf = documentPdf(pages, { title: `${latinOr(row.name, `Customer ${row.id}`)} - documents`, ...(await companyFooter(db)), watermark: false });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${safeName(row.name)}_documents.pdf"`);
     res.setHeader('Cache-Control', 'private, no-store');
