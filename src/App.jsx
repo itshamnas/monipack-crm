@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import AppLayout from './components/layout/AppLayout.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Navbar from './components/Navbar.jsx';
@@ -6,28 +6,30 @@ import LeadModal from './components/LeadModal.jsx';
 import WhatsAppModal from './components/WhatsAppModal.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Leads from './pages/Leads.jsx';
-import Quotations from './pages/Quotations.jsx';
-import Products from './pages/Products.jsx';
-import Branches from './pages/Branches.jsx';
-import Settings from './pages/Settings.jsx';
+const Quotations = lazy(() => import('./pages/Quotations.jsx'));
+const Products = lazy(() => import('./pages/Products.jsx'));
+const Branches = lazy(() => import('./pages/Branches.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
 import Login from './pages/Login.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
 import CustomerCare from './pages/CustomerCare.jsx';
-import DataCleanup from './pages/DataCleanup.jsx';
-import SalesTargets from './pages/SalesTargets.jsx';
-import Tasks from './pages/Tasks.jsx';
-import AuditVault from './pages/AuditVault.jsx';
+const DataCleanup = lazy(() => import('./pages/DataCleanup.jsx'));
+const SalesTargets = lazy(() => import('./pages/SalesTargets.jsx'));
+const Tasks = lazy(() => import('./pages/Tasks.jsx'));
+const AuditVault = lazy(() => import('./pages/AuditVault.jsx'));
 import SecurityCard from './components/SecurityCard.jsx';
-import TeamSetup from './pages/TeamSetup.jsx';
-import Sponsorships from './pages/Sponsorships.jsx';
+const TeamSetup = lazy(() => import('./pages/TeamSetup.jsx'));
+const Sponsorships = lazy(() => import('./pages/Sponsorships.jsx'));
 import LostReasonModal from './components/LostReasonModal.jsx';
 import Celebration from './components/ui/Celebration.jsx';
 import TodayFocus from './components/TodayFocus.jsx';
 import { recordAction } from './utils/momentum.js';
 import { celebrate } from './utils/celebrate.js';
-import Customers, { SalesmanLinksPage, CustomerFieldsPage } from './pages/Customers.jsx';
+const Customers = lazy(() => import('./pages/Customers.jsx'));
+const SalesmanLinksPage = lazy(() => import('./pages/Customers.jsx').then((m) => ({ default: m.SalesmanLinksPage })));
+const CustomerFieldsPage = lazy(() => import('./pages/Customers.jsx').then((m) => ({ default: m.CustomerFieldsPage })));
 import Home from './pages/Home.jsx';
-import Money from './pages/Money.jsx';
+const Money = lazy(() => import('./pages/Money.jsx'));
 import WhatsAppTray from './components/ui/WhatsAppTray.jsx';
 import SectionTabs from './components/layout/SectionTabs.jsx';
 import { SETTINGS_SUBPAGES, sectionOf } from './components/layout/navigation.js';
@@ -120,6 +122,7 @@ export default function App() {
 
   const handleLogout = (showToastNotice = true) => {
     clearPeople();
+    etags.current = {}; // the next person downloads fresh lists
     setToken('');
     setCurrentUser(null);
     localStorage.removeItem('monipack_auth_token');
@@ -227,24 +230,27 @@ export default function App() {
   }, [refreshTaskDue]);
 
   // Fetch all CRM data
+  const etags = useRef({});
   const fetchData = useCallback(async () => {
     if (!token || currentUser?.mustChangePassword) return;
     setLoading(true);
     loadPeople(authFetch);
     try {
+      // Leads and quotations: ask "has anything changed?" first; unchanged lists are not downloaded or redrawn again
+      const same = (key) => (etags.current[key] ? { headers: { 'If-None-Match': etags.current[key] } } : {});
       const [statsRes, leadsRes, prodsRes, quotesRes, branchesRes, configRes] = await Promise.all([
         authFetch('/api/analytics'),
-        authFetch('/api/leads'),
+        authFetch('/api/leads', same('leads')),
         authFetch('/api/products'),
-        authFetch('/api/quotations'),
+        authFetch('/api/quotations', same('quotations')),
         authFetch('/api/branches'),
         authFetch('/api/config'),
       ]);
 
       if (statsRes.ok) setStats(await statsRes.json());
-      if (leadsRes.ok) setLeads(await leadsRes.json());
+      if (leadsRes.ok) { etags.current.leads = leadsRes.headers.get('ETag'); setLeads(await leadsRes.json()); }
       if (prodsRes.ok) setProducts(await prodsRes.json());
-      if (quotesRes.ok) setQuotations(await quotesRes.json());
+      if (quotesRes.ok) { etags.current.quotations = quotesRes.headers.get('ETag'); setQuotations(await quotesRes.json()); }
       if (branchesRes.ok) setBranches(await branchesRes.json());
       if (configRes && configRes.ok) {
         const cfg = await configRes.json();
@@ -756,6 +762,8 @@ export default function App() {
       >
         <SectionTabs section={sectionOf(activeTab, currentUser)} activeTab={activeTab} onChange={setActiveTab} />
         <ErrorBoundary key={activeTab}>
+        {/* Less-used pages load the first time they are opened, so the CRM starts faster */}
+        <Suspense fallback={<div className="py-24 grid place-items-center" role="status" aria-label="Loading"><span className="w-8 h-8 rounded-full border-[3px] border-slate-200 border-t-[#2F5BEA] animate-spin" /></div>}>
           {activeTab === 'dashboard' && can('customers.view') && (
             <Home
               authFetch={authFetch}
@@ -950,6 +958,7 @@ export default function App() {
             products={products}
           />
         )}
+        </Suspense>
         </ErrorBoundary>
       </AppLayout>
 
