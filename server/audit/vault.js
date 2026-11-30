@@ -13,7 +13,7 @@ import { query, getClient } from '../db/pool.js';
  */
 
 const VAULT_TTL = '15m';
-const SECRET_FIELDS = /pass(word)?|pin|token|secret|session|authorization|base64|content|data$|dataurl|signature|image|file|photo|full|thumb/i;
+const SECRET_FIELDS = /pass(word)?|pin|token|secret|session|authorization|base64|content|data$|dataurl|signature|image|file|photo|full|thumb|photos|logos/i;
 const ZERO = '0'.repeat(64);
 
 // ---------- what happened, in plain words ----------

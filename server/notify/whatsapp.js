@@ -68,7 +68,7 @@ export async function revokeUserLinks(userId) {
 }
 
 // ---------------- outbox ----------------
-async function queue({ phone, name, userId = null, salesmanId = null, kind, body, token = null, createdBy = null }) {
+export async function queue({ phone, name, userId = null, salesmanId = null, kind, body, token = null, createdBy = null }) {
   const to = waNumber(phone);
   const status = !to ? 'skipped' : apiReady() ? 'pending' : 'manual';
   const { rows } = await query(

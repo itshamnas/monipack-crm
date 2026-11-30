@@ -232,7 +232,7 @@ async function writeEvent(client, id, v) {
 }
 
 /** After any content change: new fingerprint; if anyone had decided on this version, start a new version. */
-async function afterContentChange(client, id, actor) {
+export async function afterContentChange(client, id, actor) {
   const full = await loadEvent(id, client);
   const fp = fingerprintOf(full);
   if (fp === full.e.fingerprint) return false;

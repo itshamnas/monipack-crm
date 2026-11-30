@@ -9,6 +9,7 @@ import { printSponsorship } from '../utils/sponsorPdf.js';
 import { useAddButton } from '../hooks/useMedia.js';
 import DateField from '../components/ui/DateField.jsx';
 import EventPhotos from '../components/sponsorship/EventPhotos.jsx';
+import RequestsPanel from '../components/sponsorship/RequestsPanel.jsx';
 
 /**
  * Super admin → Sponsorships: prepare a co-sponsored event, send personal PIN links to the Monipack MD and then
@@ -508,6 +509,9 @@ export default function Sponsorships({ authFetch, showToast }) {
   const [list, setList] = useState(null);
   const [meta, setMeta] = useState(null);
   const [view, setView] = useState({ mode: 'list' });
+  const [pane, setPane] = useState('events');
+  const [newReq, setNewReq] = useState(0);
+  useEffect(() => { authFetch('/api/sponsor-requests').then((r) => (r.ok ? r.json() : [])).then((d) => setNewReq(d.filter((x) => x.status === 'new').length)).catch(() => {}); }, [authFetch]);
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([authFetch('/api/sponsorships'), authFetch('/api/sponsorships/meta')]);
     if (a.ok) setList(await a.json()); else setList([]);
@@ -538,6 +542,12 @@ export default function Sponsorships({ authFetch, showToast }) {
         </div>
         <span className="hidden lg:contents"><button type="button" onClick={startNew} disabled={!meta} className={`${btn} bg-[#CC1A22] text-white`}><Plus className="w-4 h-4" /> New event</button></span>
       </div>
+      <div className="flex gap-1 p-1 rounded-xl bg-slate-100 w-fit" role="tablist">
+        {[['events', 'Events'], ['requests', `Requests${newReq ? ` (${newReq} new)` : ''}`]].map(([k, t]) => (
+          <button key={k} type="button" role="tab" aria-selected={pane === k} onClick={() => setPane(k)} className={`h-10 px-4 rounded-lg text-[14px] font-bold ${pane === k ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}>{t}</button>
+        ))}
+      </div>
+      {pane === 'requests' ? <RequestsPanel authFetch={authFetch} showToast={showToast} onCount={setNewReq} onOpenEvent={(id) => { load(); setPane('events'); setView({ mode: 'detail', id }); }} /> : (<>
       {list && list.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {Object.entries(STATUS).filter(([k]) => counts[k]).map(([k, [l, c]]) => <span key={k} className={`px-3 py-1.5 rounded-full text-[12.5px] font-bold ${c}`}>{l}: {counts[k]}</span>)}
@@ -576,6 +586,7 @@ export default function Sponsorships({ authFetch, showToast }) {
             ))}
           </ul>
         )}
+      </>)}
     </div>
   );
 }
