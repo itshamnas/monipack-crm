@@ -89,7 +89,7 @@ export function leadToApi(row) {
     intakeCompleted: Boolean(row.intake_completed),
     source: row.source || '',
     lostReason: row.lost_reason || '',
-    date: row.date ? new Date(row.date).toISOString() : new Date().toISOString(),
+    date: row.date ? new Date(row.date).toISOString() : (row.created_at ? new Date(row.created_at).toISOString() : null), // stable, so unchanged lists can be skipped
     lastContactedAt: row.last_contacted_at ? new Date(row.last_contacted_at).toISOString() : null,
     nextFollowUpAt: row.next_follow_up_at ? new Date(row.next_follow_up_at).toISOString() : null,
     followUpNote: row.follow_up_note || '',
