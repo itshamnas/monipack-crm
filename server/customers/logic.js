@@ -638,5 +638,5 @@ export function documentPdf(pages, { title = 'Customer documents', company = '',
 
 /** Plain photo PDF (no header), kept for older callers. */
 export function jpegsToPdf(jpegBuffers, { title = 'Customer documents' } = {}) {
-  return documentPdf(jpegBuffers.map((jpeg) => ({ jpeg })), { title });
+  return documentPdf(jpegBuffers.map((jpeg) => ({ jpeg })), { title, watermark: false });
 }

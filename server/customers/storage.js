@@ -25,6 +25,15 @@ export function saveFile(buffer, ext) {
   return key;
 }
 
+/** Delete a stored file (missing is fine); refuses any key that would leave the upload folder. */
+export function removeFile(key) {
+  if (!key) return;
+  const root = uploadRoot();
+  const full = path.resolve(root, key);
+  if (!full.startsWith(root + path.sep)) return;
+  try { fs.unlinkSync(full); } catch { /* already gone */ }
+}
+
 /** Read a stored file; refuses any key that would leave the upload folder. */
 export function readFile(key) {
   const root = uploadRoot();
