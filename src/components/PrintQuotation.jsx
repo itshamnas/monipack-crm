@@ -137,9 +137,13 @@ export default function PrintQuotation({ quotation, onClose, onUpdateTerms, onUp
   }, [onClose, isEditingTerms]);
 
   const subtotal = Number(quotation.subtotalOMR || 0);
-  const vatAmount = currentVatEnabled
-    ? Number((subtotal * (currentVatRate / 100)).toFixed(3))
-    : 0;
+  // VAT line by line (a line without its own rate uses the quotation's rate)
+  const rateOf = (it) => (it.vatRate !== null && it.vatRate !== undefined ? Number(it.vatRate) : currentVatRate);
+  const vatByRate = currentVatEnabled ? (quotation.items || []).reduce((m, it) => {
+    const t = Number(it.totalOMR !== undefined ? it.totalOMR : Number(it.quantity || 1) * Number(it.unitPriceOMR || 0));
+    const r = rateOf(it); m[r] = (m[r] || 0) + (t * r) / 100; return m;
+  }, {}) : {};
+  const vatAmount = currentVatEnabled ? Number(Object.values(vatByRate).reduce((a, v) => a + v, 0).toFixed(3)) : 0;
   const grandTotal = Number((subtotal + vatAmount).toFixed(3));
 
   const handleToggleVat = async () => {
@@ -573,10 +577,11 @@ ${siteLine(company)}`;
             <thead style={{ display: 'table-header-group' }}>
               <tr className="bg-slate-900 text-white text-[10px] uppercase tracking-wider" style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
                 <th className="py-2 px-2 text-center w-[5%] font-bold">#</th>
-                <th className="py-2 px-3 w-[47%] font-bold">Item &amp; description</th>
+                <th className="py-2 px-3 w-[41%] font-bold">Item &amp; description</th>
                 <th className="py-2 px-2 text-center w-[9%] font-bold">Unit</th>
                 <th className="py-2 px-2 text-right w-[9%] font-bold">Qty</th>
                 <th className="py-2 px-3 text-right w-[14%] font-bold whitespace-nowrap">Unit price</th>
+                <th className="py-2 px-2 text-center w-[6%] font-bold">VAT</th>
                 <th className="py-2 px-3 text-right w-[16%] font-bold whitespace-nowrap">Amount (OMR)</th>
               </tr>
             </thead>
@@ -596,11 +601,12 @@ ${siteLine(company)}`;
                     <td className="py-2.5 px-2 text-center text-slate-700 align-top">{item.unit || 'CTN'}</td>
                     <td className="py-2.5 px-2 text-right tabular-nums text-slate-900 align-top">{qty.toLocaleString('en-US')}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-slate-800 align-top">{price.toFixed(3)}</td>
+                    <td className="py-2.5 px-2 text-center tabular-nums text-slate-700 align-top">{currentVatEnabled ? `${rateOf(item)}%` : '-'}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-slate-950 align-top">{lineTotal.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td>
                   </tr>
                 );
               }) : (
-                <tr><td colSpan="6" className="text-center py-8 text-slate-400">No items in this quotation</td></tr>
+                <tr><td colSpan="7" className="text-center py-8 text-slate-400">No items in this quotation</td></tr>
               )}
             </tbody>
           </table>
@@ -615,7 +621,10 @@ ${siteLine(company)}`;
           <table className="w-full sm:w-72 sm:max-w-[288px] text-[12px] print:w-72 print:max-w-[280px] shrink-0">
             <tbody>
               <tr><td className="py-1 text-slate-600">Subtotal</td><td className="py-1 text-right tabular-nums font-semibold">{subtotal.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td></tr>
-              <tr><td className="py-1 text-slate-600">{currentVatEnabled ? `VAT ${currentVatRate}%` : 'VAT (exempt)'}</td><td className="py-1 text-right tabular-nums font-semibold">{vatAmount.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td></tr>
+              {currentVatEnabled
+                ? Object.entries(vatByRate).sort((a, b) => b[0] - a[0]).map(([r, v]) => (
+                  <tr key={r}><td className="py-1 text-slate-600">VAT {r}%</td><td className="py-1 text-right tabular-nums font-semibold">{v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td></tr>))
+                : <tr><td className="py-1 text-slate-600">VAT (exempt)</td><td className="py-1 text-right tabular-nums font-semibold">0.000</td></tr>}
               <tr className="border-t-2 border-slate-900">
                 <td className="pt-2 font-extrabold text-slate-950">Total (OMR)</td>
                 <td className="pt-2 text-right tabular-nums font-black text-[16px] text-[#CC1A22]">{grandTotal.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</td>
@@ -623,6 +632,14 @@ ${siteLine(company)}`;
             </tbody>
           </table>
         </div>
+
+        {/* Notes for the customer */}
+        {String(quotation.notes || '').trim() && (
+          <div className="mt-5 p-3 rounded-lg border border-slate-200 bg-slate-50 text-[11.5px]" style={{ pageBreakInside: 'avoid', breakInside: 'avoid', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 mb-1">Notes</div>
+            <div className="text-slate-800 whitespace-pre-line leading-relaxed">{quotation.notes}</div>
+          </div>
+        )}
 
         {/* Terms, bank details, signatures */}
         <div className="print-closing-block mt-6" style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}>

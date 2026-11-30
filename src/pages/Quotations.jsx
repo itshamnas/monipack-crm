@@ -633,7 +633,8 @@ export default function Quotations({
     enableVat: true,
     vatRate: 5,
     terms: [...DEFAULT_TERMS],
-    items: [{ productId: '', item: '', description: '', quantity: 1, unit: 'PCS', unitPriceOMR: 0 }],
+    notes: '',
+    items: [{ productId: '', item: '', description: '', quantity: 1, unit: 'PCS', unitPriceOMR: 0, vatRate: 5 }],
   });
 
   // Open an existing quotation in the form
@@ -650,7 +651,9 @@ export default function Quotations({
       enableVat: q.enableVat !== false,
       vatRate: q.vatRate ?? 5,
       terms: Array.isArray(q.terms) && q.terms.length ? [...q.terms] : [...DEFAULT_TERMS],
+      notes: q.notes || '',
       items: (q.items && q.items.length ? q.items : [{}]).map((it) => ({
+        vatRate: it.vatRate ?? (q.vatRate ?? 5),
         productId: it.productId || '',
         item: it.item || '',
         description: it.description || '',
@@ -701,6 +704,16 @@ export default function Quotations({
       ],
     }));
   };
+
+  // Always one empty row at the end: start typing in it and the next row appears (no "Add row" clicks)
+  const isBlankRow = (it) => !it || (!String(it.item || '').trim() && !it.productId && !Number(it.unitPriceOMR));
+  useEffect(() => {
+    if (activeView !== 'create') return;
+    const last = form.items[form.items.length - 1];
+    if (!isBlankRow(last)) {
+      setForm((prev) => ({ ...prev, items: [...prev.items, { productId: '', item: '', description: '', quantity: 1, unit: 'PCS', unitPriceOMR: 0, vatRate: Number(prev.vatRate ?? 5) }] }));
+    }
+  }, [form.items, activeView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Batch Add Items from Catalog Quick-Picker
   const handleBatchAddProducts = (newItems) => {
@@ -770,7 +783,11 @@ export default function Quotations({
     0
   );
   const vatRateNumber = Number(form.vatRate !== undefined ? form.vatRate : 5);
-  const vatAmount = form.enableVat ? Number((subtotal * (vatRateNumber / 100)).toFixed(3)) : 0;
+  const lineTotal = (it) => (Number(it.quantity) || 0) * (Number(it.unitPriceOMR) || 0);
+  const lineRate = (it) => (it.vatRate === '' || it.vatRate === undefined || it.vatRate === null ? vatRateNumber : Number(it.vatRate));
+  // VAT line by line, grouped by rate for the totals panel
+  const vatByRate = form.enableVat ? form.items.reduce((m, it) => { const r = lineRate(it); const v = lineTotal(it) * r / 100; if (v) m[r] = (m[r] || 0) + v; return m; }, {}) : {};
+  const vatAmount = form.enableVat ? Number(Object.values(vatByRate).reduce((a, v) => a + v, 0).toFixed(3)) : 0;
   const grandTotal = Number((subtotal + vatAmount).toFixed(3));
 
   const handleAddTerm = () => {
@@ -809,8 +826,11 @@ export default function Quotations({
       return;
     }
 
+    const filled = form.items.filter((it) => !isBlankRow(it));
+    if (!filled.length) { alert('Add at least one item.'); return; }
     const payload = {
       ...form,
+      items: filled.map((it) => ({ ...it, vatRate: lineRate(it) })),
       terms: (form.terms || []).filter((t) => typeof t === 'string' && t.trim().length > 0),
       subtotalOMR: subtotal,
       enableVat: form.enableVat,
@@ -1088,7 +1108,6 @@ export default function Quotations({
                     </label>
                     <input
                       type="text"
-                      required
                       value={item.item}
                       onChange={(e) => handleItemChange(idx, 'item', e.target.value)}
                       placeholder="Product Name"
@@ -1119,7 +1138,6 @@ export default function Quotations({
                       <input
                         type="number"
                         min="1"
-                        required
                         value={item.quantity}
                         onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
                         className="w-full text-xs text-center border border-slate-200 rounded-lg py-1.5 font-bold focus:outline-none focus:border-red-500"
@@ -1155,7 +1173,6 @@ export default function Quotations({
                         type="number"
                         step="0.001"
                         min="0"
-                        required
                         value={item.unitPriceOMR}
                         onChange={(e) => handleItemChange(idx, 'unitPriceOMR', e.target.value)}
                         className="w-full text-xs text-right font-mono border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-red-500 font-bold"
@@ -1186,13 +1203,14 @@ export default function Quotations({
                     <th className="py-2.5 px-3 w-20 text-center">Qty</th>
                     <th className="py-2.5 px-3 w-24 text-center">Unit</th>
                     <th className="py-2.5 px-3 w-28 text-right">Price (OMR)</th>
+                    <th className="py-2.5 px-3 w-20 text-center">VAT</th>
                     <th className="py-2.5 px-3 w-28 text-right">Total (OMR)</th>
                     <th className="py-2.5 px-3 w-10 text-center"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {form.items.map((item, idx) => (
-                    <tr key={idx} className="bg-white hover:bg-slate-50/50 transition">
+                    <tr key={idx} className={`transition ${isBlankRow(item) && idx === form.items.length - 1 ? 'bg-slate-50/60' : 'bg-white hover:bg-slate-50/50'}`}>
                       <td className="py-2 px-3 text-center font-bold text-slate-500">{idx + 1}</td>
                       <td className="py-2 px-3">
                         <ProductCombobox
@@ -1205,10 +1223,9 @@ export default function Quotations({
                       <td className="py-2 px-3">
                         <input
                           type="text"
-                          required
                           value={item.item}
                           onChange={(e) => handleItemChange(idx, 'item', e.target.value)}
-                          placeholder="Product Name"
+                          placeholder={idx === form.items.length - 1 ? 'Type to add an item…' : 'Product Name'}
                           className="w-full text-xs border border-slate-200 rounded px-2 py-1 focus:outline-none focus:border-red-500"
                         />
                       </td>
@@ -1225,7 +1242,6 @@ export default function Quotations({
                         <input
                           type="number"
                           min="1"
-                          required
                           value={item.quantity}
                           onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
                           className="w-full text-xs text-center border border-slate-200 rounded px-1.5 py-1 font-bold focus:outline-none focus:border-red-500"
@@ -1253,20 +1269,25 @@ export default function Quotations({
                           type="number"
                           step="0.001"
                           min="0"
-                          required
                           value={item.unitPriceOMR}
                           onChange={(e) => handleItemChange(idx, 'unitPriceOMR', e.target.value)}
                           className="w-full text-xs text-right font-mono border border-slate-200 rounded px-2 py-1 focus:outline-none focus:border-red-500"
                         />
                       </td>
+                      <td className="py-2 px-3">
+                        <select value={lineRate(item)} onChange={(e) => handleItemChange(idx, 'vatRate', Number(e.target.value))} disabled={!form.enableVat}
+                          aria-label={`VAT for line ${idx + 1}`} className="w-full text-xs border border-slate-200 rounded px-1 py-1 focus:outline-none focus:border-red-500 disabled:opacity-40">
+                          <option value={5}>5%</option><option value={0}>0%</option>
+                        </select>
+                      </td>
                       <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
-                        {((Number(item.quantity) || 0) * (Number(item.unitPriceOMR) || 0)).toFixed(3)}
+                        {isBlankRow(item) ? '' : lineTotal(item).toFixed(3)}
                       </td>
                       <td className="py-2 px-3 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
-                          disabled={form.items.length <= 1}
+                          disabled={form.items.length <= 1 || (isBlankRow(item) && idx === form.items.length - 1)}
                           className="p-1 text-slate-400 hover:text-red-600 disabled:opacity-30 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1348,10 +1369,15 @@ export default function Quotations({
                   </div>
 
                   {form.enableVat ? (
-                    <div className="flex justify-between text-slate-700 font-medium">
-                      <span>VAT ({form.vatRate}%):</span>
-                      <span className="font-mono font-bold text-slate-900">OMR {vatAmount.toFixed(3)}</span>
-                    </div>
+                    <>
+                      {Object.entries(vatByRate).sort((a, b) => b[0] - a[0]).map(([r, v]) => (
+                        <div key={r} className="flex justify-between text-slate-700 font-medium">
+                          <span>VAT {r}%:</span>
+                          <span className="font-mono font-bold text-slate-900">OMR {v.toFixed(3)}</span>
+                        </div>
+                      ))}
+                      {!Object.keys(vatByRate).length && <div className="flex justify-between text-slate-500"><span>VAT:</span><span className="font-mono">OMR 0.000</span></div>}
+                    </>
                   ) : (
                     <div className="flex justify-between text-slate-400 italic text-[11px]">
                       <span>VAT:</span>
@@ -1365,6 +1391,20 @@ export default function Quotations({
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Notes for the customer + where the bank details come from */}
+          <div className="grid md:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="block text-xs font-bold text-slate-700 mb-1.5">Notes for the customer (printed on the quotation)</span>
+              <textarea rows={4} value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="e.g. Prices include printing of your logo in 2 colours. Samples available on request."
+                className="w-full text-sm border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" />
+            </label>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600">
+              <b className="block text-slate-800 mb-1">Bank details</b>
+              Printed automatically at the bottom of every quotation from <b>Settings → Company → Company details</b> (bank name, account name, account number, IBAN). Fill them there once.
             </div>
           </div>
 
