@@ -1,3 +1,4 @@
+import compression from 'compression';
 import 'dotenv/config';
 import fs from 'fs';
 import express from 'express';
@@ -102,6 +103,8 @@ app.use(cors({
 app.options('*', cors());
 
 // Helmet with Content Security Policy & defensive headers
+// Send JSON and pages compressed (the lead list is ~10x smaller over the network)
+app.use(compression({ threshold: 1024 }));
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
