@@ -193,6 +193,7 @@ export function quotationToApi(row, items = []) {
       quantity: Number(qi.quantity || 1),
       unit: qi.unit || 'PCS',
       unitPriceOMR: Number(qi.unit_price_omr || 0),
+      vatRate: qi.vat_rate !== null && qi.vat_rate !== undefined ? Number(qi.vat_rate) : null,
       totalOMR: Number(qi.total_omr || 0),
     })),
     subtotalOMR: Number(row.subtotal_omr || 0),
@@ -201,6 +202,7 @@ export function quotationToApi(row, items = []) {
     vatAmountOMR: Number(row.vat_amount_omr || 0),
     grandTotalOMR: Number(row.grand_total_omr || 0),
     terms: row.terms || [],
+    notes: row.notes || '',
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   };

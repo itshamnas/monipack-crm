@@ -112,13 +112,15 @@ export async function createQuotation(quoteInput, options = {}) {
         unit: item.unit || 'PCS',
         unitPriceOMR: price,
         totalOMR: Number((qty * price).toFixed(3)),
+        vatRate: item.vatRate !== undefined && item.vatRate !== null && item.vatRate !== '' ? Number(item.vatRate) : null,
       };
     });
 
     const subtotalOMR = Number(items.reduce((acc, curr) => acc + curr.totalOMR, 0).toFixed(3));
     const enableVat = quoteInput.enableVat !== undefined ? Boolean(quoteInput.enableVat) : true;
     const vatRate = quoteInput.vatRate !== undefined ? Number(quoteInput.vatRate) : 5;
-    const vatAmountOMR = enableVat ? Number((subtotalOMR * (vatRate / 100)).toFixed(3)) : 0;
+    // VAT line by line (each line may have its own rate; empty = the quotation's rate)
+    const vatAmountOMR = enableVat ? Number(items.reduce((a, it) => a + it.totalOMR * ((it.vatRate ?? vatRate) / 100), 0).toFixed(3)) : 0;
     const grandTotalOMR = Number((subtotalOMR + vatAmountOMR).toFixed(3));
 
     const leadId = quoteInput.leadId ? parseInt(quoteInput.leadId, 10) || null : null;
@@ -154,10 +156,10 @@ export async function createQuotation(quoteInput, options = {}) {
     for (const item of items) {
       const prodId = item.productId ? parseInt(item.productId, 10) || null : null;
       const { rows: iRows } = await client.query(
-        `INSERT INTO quotation_items (quotation_id, seq, product_id, item, description, quantity, unit, unit_price_omr, total_omr)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        `INSERT INTO quotation_items (quotation_id, seq, product_id, item, description, quantity, unit, unit_price_omr, total_omr, vat_rate)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING *`,
-        [quotationId, item.seq, prodId, item.item, item.description, item.quantity, item.unit, item.unitPriceOMR, item.totalOMR]
+        [quotationId, item.seq, prodId, item.item, item.description, item.quantity, item.unit, item.unitPriceOMR, item.totalOMR, item.vatRate]
       );
       insertedItems.push(iRows[0]);
     }
@@ -168,6 +170,11 @@ export async function createQuotation(quoteInput, options = {}) {
     }
 
     await client.query('COMMIT');
+    if (quoteInput.notes !== undefined) {
+      const notes = String(quoteInput.notes || '').slice(0, 4000);
+      await client.query('UPDATE quotations SET notes = $1 WHERE id = $2', [notes, quotationId]);
+      qRows[0].notes = notes;
+    }
     return quotationToApi(qRows[0], insertedItems);
   } catch (err) {
     await client.query('ROLLBACK');
@@ -212,10 +219,11 @@ export async function updateQuotation(id, updates, options = {}) {
         const seq = item.seq !== undefined && item.seq !== null ? (Number(item.seq) || (index + 1)) : (index + 1);
 
         const { rows: iRows } = await client.query(
-          `INSERT INTO quotation_items (quotation_id, seq, product_id, item, description, quantity, unit, unit_price_omr, total_omr)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+          `INSERT INTO quotation_items (quotation_id, seq, product_id, item, description, quantity, unit, unit_price_omr, total_omr, vat_rate)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            RETURNING *`,
-          [row.id, seq, prodId, item.item || 'Custom Packaging Item', item.description || '', qty, item.unit || 'PCS', price, totalOMR]
+          [row.id, seq, prodId, item.item || 'Custom Packaging Item', item.description || '', qty, item.unit || 'PCS', price, totalOMR,
+            item.vatRate !== undefined && item.vatRate !== null && item.vatRate !== '' ? Number(item.vatRate) : null]
         );
         items.push(iRows[0]);
       }
@@ -230,10 +238,11 @@ export async function updateQuotation(id, updates, options = {}) {
 
     const enableVat = updates.enableVat !== undefined ? Boolean(updates.enableVat) : (row.enable_vat !== false);
     const vatRate = updates.vatRate !== undefined ? Number(updates.vatRate) : Number(row.vat_rate ?? 5);
-    const vatAmountOMR = enableVat ? Number((subtotalOMR * (vatRate / 100)).toFixed(3)) : 0;
-    const grandTotalOMR = updates.grandTotalOMR !== undefined
-      ? Number(updates.grandTotalOMR)
-      : Number((subtotalOMR + vatAmountOMR).toFixed(3));
+    // VAT line by line (a line without its own rate uses the quotation's rate); the server always does the sums
+    const vatAmountOMR = enableVat
+      ? Number(items.reduce((a, i) => a + Number(i.total_omr) * ((i.vat_rate !== null && i.vat_rate !== undefined ? Number(i.vat_rate) : vatRate) / 100), 0).toFixed(3))
+      : 0;
+    const grandTotalOMR = Number((subtotalOMR + vatAmountOMR).toFixed(3));
 
     const leadId = updates.leadId !== undefined
       ? (parseInt(updates.leadId, 10) || null)
@@ -271,6 +280,11 @@ export async function updateQuotation(id, updates, options = {}) {
     }
 
     await client.query('COMMIT');
+    if (updates.notes !== undefined) {
+      const notes = String(updates.notes || '').slice(0, 4000);
+      await client.query('UPDATE quotations SET notes = $1 WHERE id = $2', [notes, row.id]);
+      uRows[0].notes = notes;
+    }
     return quotationToApi(uRows[0], items);
   } catch (err) {
     await client.query('ROLLBACK');
