@@ -27,7 +27,7 @@ const url = (k) => (k && KEY_RE.test(k) ? `/api/sponsorship-files/${k}` : null);
 const clean = (v, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Accept only real JPG / PNG / WebP pictures (checked by their first bytes, not by the name). */
-function decodeImage(dataUrl, maxBytes) {
+export function decodeImage(dataUrl, maxBytes) {
   const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
   if (!m) return null;
   const buf = Buffer.from(m[2], 'base64');
@@ -38,7 +38,7 @@ function decodeImage(dataUrl, maxBytes) {
   if (!jpg && !png && !webp) return null;
   return { buf, ext: jpg ? 'jpg' : png ? 'png' : 'webp' };
 }
-function write(img) {
+export function write(img) {
   const key = `${crypto.randomBytes(16).toString('hex')}.${img.ext}`;
   fs.mkdirSync(dir(), { recursive: true });
   fs.writeFileSync(path.join(dir(), key), img.buf, { mode: 0o640 });
