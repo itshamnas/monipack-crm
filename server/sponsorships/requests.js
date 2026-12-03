@@ -19,13 +19,13 @@ const url = (k) => (k ? `/api/sponsorship-files/${k}` : null);
 const iso = (v) => { if (!v) return null; const d = new Date(v); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
 
 export const DEFAULT_PAGE = {
-  heading: 'Request a sponsorship',
-  intro: 'Planning an event in Oman? Tell us about it. Monipack and its brands support events with sponsorship and marketing materials such as roll-ups, video screening, kiosks and counters.',
-  terms: 'By sending this request you confirm the details are correct. Monipack will review it and reply by WhatsApp or email. If approved, Monipack and its brands will place the agreed marketing materials at the event, and a sponsorship agreement will be sent for signature. Sending a request does not mean it is approved.',
+  heading: 'Sponsorship Request',
+  intro: 'Monipack and its brands partner with event organisers across the Sultanate of Oman. Submit your event proposal and our partnerships team will review it for sponsorship and brand presence, including roll-up banners, video screening, kiosks and display counters.',
+  terms: '1. Submission of this form does not constitute approval or a commitment to sponsor.\n2. All requests are subject to review by Monipack (Morooj Nizwa International LLC), which reserves the right to approve, amend or decline any request at its sole discretion.\n3. Upon approval, Monipack and its brands shall place the agreed marketing materials at the event, and a formal sponsorship agreement will be issued for signature.\n4. The organiser confirms that all information provided is accurate and that it holds the necessary permits for the event.\n5. Monipack may use event images for its own marketing and reporting purposes.',
   messages: {
-    received: 'Hello {name}, thank you. Monipack received your sponsorship request for "{event}" (ref {ref}). We will review it and reply soon.',
-    approved: 'Hello {name}, good news: Monipack approved your sponsorship request for "{event}" (ref {ref}) for OMR {amount}. {note} We will send you the agreement to sign.',
-    rejected: 'Hello {name}, thank you for your request for "{event}" (ref {ref}). Unfortunately Monipack cannot sponsor it this time. {note}',
+    received: 'Dear {name}, thank you for your sponsorship proposal for "{event}". We confirm receipt under reference {ref}. Our partnerships team will review your request and respond shortly. Kind regards, Monipack Partnerships',
+    approved: 'Dear {name}, we are pleased to confirm that Monipack has approved sponsorship of "{event}" (ref {ref}) in the amount of OMR {amount}. {note} The sponsorship agreement will be shared with you for signature shortly. Kind regards, Monipack Partnerships',
+    rejected: 'Dear {name}, thank you for considering Monipack as a partner for "{event}" (ref {ref}). After careful review, we regret that we are unable to support this event on this occasion. {note} We wish you every success. Kind regards, Monipack Partnerships',
   },
   logos: [],
 };
@@ -43,14 +43,14 @@ async function sendEmail(to, subject, body) {
   if (!to || !process.env.SMTP_HOST || !process.env.SMTP_USER) return false;
   const port = Number(process.env.SMTP_PORT || 465);
   const tx = nodemailer.createTransport({ host: process.env.SMTP_HOST, port, secure: port === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
-  await tx.sendMail({ from: `"Monipack Sponsorships" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`, to, subject, text: `${body}\n\nMonipack · www.monipack.com · www.shop.monipack.com` });
+  await tx.sendMail({ from: `"Monipack Partnerships" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`, to, subject, text: `${body}\n\nMonipack · www.monipack.com · www.shop.monipack.com` });
   return true;
 }
 async function tell(r, kind, extra, createdBy) {
   const s = await pageSettings();
   const body = fill(s.messages[kind], r, extra);
   await queueWhatsApp({ phone: r.phone, name: r.coordinator_name, kind: 'sponsor_request', body, createdBy }).catch(() => {});
-  const subject = { received: 'We received your sponsorship request', approved: 'Your sponsorship request is approved', rejected: 'About your sponsorship request' }[kind];
+  const subject = { received: 'Sponsorship request received', approved: 'Sponsorship request approved', rejected: 'Sponsorship request outcome' }[kind];
   return sendEmail(r.email, `${subject} (${r.ref})`, body).catch((e) => { console.error('[sponsor email]', e.message); return false; });
 }
 
@@ -58,7 +58,7 @@ const hits = new Map();
 const formLimiter = (req, res, next) => { // 10 requests an hour per connection
   const ip = req.ip || 'x'; const now = Date.now(); const h = hits.get(ip);
   if (!h || now > h.reset) hits.set(ip, { n: 1, reset: now + 3600000 });
-  else if (++h.n > 10) return res.status(429).json({ error: 'Too many requests from this connection. Please try again later.' });
+  else if (++h.n > 10) return res.status(429).json({ error: 'Too many submissions from this network. Please try again later.' });
   if (hits.size > 5000) hits.clear();
   next();
 };
@@ -91,17 +91,17 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
       map_url: clean(b.mapUrl, 600), audience: clean(b.audience, 120), amount: Math.max(0, Math.round((Number(b.amount) || 0) * 1000) / 1000),
       offer: text(b.offer, 3000), coordinator_name: clean(b.coordinatorName, 120), phone: clean(b.phone, 40), email: clean(b.email, 200).toLowerCase(),
     };
-    if (r.title.length < 3) throw fail(400, 'Write the event name.');
-    if (!r.starts_at) throw fail(400, 'Choose the event date and time.');
-    if (r.venue.length < 2) throw fail(400, 'Write where the event is.');
-    if (r.map_url && !/^https:\/\//i.test(r.map_url)) throw fail(400, 'The Google Maps link must start with https://');
-    if (!(r.amount > 0)) throw fail(400, 'Write the sponsorship amount you are asking for.');
-    if (r.coordinator_name.length < 2) throw fail(400, 'Write the coordinator name.');
-    if (r.phone.replace(/\D/g, '').length < 8) throw fail(400, 'Write a mobile number we can reach on WhatsApp.');
-    if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(r.email)) throw fail(400, 'The email does not look right.');
-    if (b.agree !== true) throw fail(400, 'Please accept the terms.');
+    if (r.title.length < 3) throw fail(400, 'Please enter the event name.');
+    if (!r.starts_at) throw fail(400, 'Please select the event start date and time.');
+    if (r.venue.length < 2) throw fail(400, 'Please enter the event venue.');
+    if (r.map_url && !/^https:\/\//i.test(r.map_url)) throw fail(400, 'Please enter a valid Google Maps link (beginning with https://).');
+    if (!(r.amount > 0)) throw fail(400, 'Please enter the requested sponsorship amount.');
+    if (r.coordinator_name.length < 2) throw fail(400, 'Please enter the coordinator’s full name.');
+    if (r.phone.replace(/\D/g, '').length < 8) throw fail(400, 'Please enter a valid WhatsApp contact number.');
+    if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(r.email)) throw fail(400, 'Please enter a valid email address.');
+    if (b.agree !== true) throw fail(400, 'Please review and accept the terms and conditions to continue.');
     const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 6).map((d) => decodeImage(d, 8 * 1024 * 1024));
-    if (photos.some((p) => !p)) throw fail(400, 'One of the photos could not be read. Use JPG or PNG.');
+    if (photos.some((p) => !p)) throw fail(400, 'One image could not be processed. Please upload JPG or PNG files.');
     const keys = photos.map(write);
     const { rows: [{ n }] } = await query("SELECT count(*)::int + 1 AS n FROM sponsorship_requests WHERE created_at >= date_trunc('year', now())");
     const ref = `SR-${new Date().getFullYear()}-${String(n).padStart(3, '0')}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
@@ -110,7 +110,7 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
       [ref, r.title, r.description, r.starts_at, r.ends_at, r.venue, r.map_url, r.audience, r.amount, r.offer, r.coordinator_name, r.phone, r.email, JSON.stringify(keys), String(req.ip || '').slice(0, 64)]);
     const admins = await superAdmins();
-    notify(admins, { kind: 'sponsorship', title: `New sponsorship request: ${r.title}`, body: `${r.coordinator_name} asks for OMR ${r.amount.toFixed(3)}.`, link: 'sponsorships' });
+    notify(admins, { kind: 'sponsorship', title: `New sponsorship request received: ${r.title}`, body: `Requested amount: OMR ${r.amount.toFixed(3)} · Coordinator: ${r.coordinator_name}`, link: 'sponsorships' });
     tell(row, 'received', {}, admins[0] || null);
     res.status(201).json({ ref });
   }));
@@ -144,8 +144,8 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
     const decision = req.body?.decision === 'approved' ? 'approved' : 'rejected';
     const note = text(req.body?.note, 1000);
     const { rows: [r] } = await query('SELECT * FROM sponsorship_requests WHERE id = $1', [parseInt(req.params.id, 10)]);
-    if (!r) throw fail(404, 'Request not found.');
-    if (r.status !== 'new') throw fail(409, 'This request was already decided.');
+    if (!r) throw fail(404, 'Sponsorship request not found.');
+    if (r.status !== 'new') throw fail(409, 'A decision has already been recorded for this request.');
     const amount = req.body?.amount !== undefined && req.body.amount !== '' ? Math.max(0, Number(req.body.amount) || 0) : Number(r.amount);
     let eventId = null;
     if (decision === 'approved') {
@@ -157,7 +157,7 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
       eventId = e.id;
       await query("INSERT INTO sponsorship_parties (event_id, kind, company, share_pct, sort) VALUES ($1, 'monipack', 'Monipack (Morooj Nizwa International LLC)', 100, 0)", [eventId]);
       await afterContentChange({ query }, eventId, req.user.name).catch((e) => console.error('[sponsor request fingerprint]', e.message));
-      await query('INSERT INTO sponsorship_activity (event_id, actor, action) VALUES ($1, $2, $3)', [eventId, `${req.user.name} (super admin)`, `Made from sponsorship request ${r.ref}`]);
+      await query('INSERT INTO sponsorship_activity (event_id, actor, action) VALUES ($1, $2, $3)', [eventId, `${req.user.name} (super admin)`, `Created from approved sponsorship request ${r.ref}`]);
     }
     const { rows: [row] } = await query(
       `UPDATE sponsorship_requests SET status = $1, admin_note = $2, approved_amount = $3, event_id = $4, decided_by = $5, decided_at = now() WHERE id = $6 RETURNING *`,

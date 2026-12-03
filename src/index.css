@@ -189,3 +189,7 @@ html, body {
 .mp-sr-logo:hover { transform: translateY(-4px) scale(1.05); }
 .mp-sr-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
 @media (prefers-reduced-motion: reduce) { .mp-sr-track, .mp-sr-rise { animation: none; } }
+
+/* Long lists: rows outside the screen are not drawn until scrolled into view (much faster with thousands of leads) */
+.mp-stagger > * { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+tbody.mp-stagger > tr { contain-intrinsic-size: auto 56px; }

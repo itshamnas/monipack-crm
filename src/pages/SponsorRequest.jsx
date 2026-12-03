@@ -8,8 +8,8 @@ import { shrinkImage } from '../utils/imageShrink.js';
  * crm.monipack.com/sponsor: public sponsorship request form for event organisers.
  * Animated logo strip, 4 short steps, photos shrunk on the phone, reference number at the end.
  */
-const STEPS = ['Your event', 'When and where', 'Sponsorship', 'Contact'];
-const AUDIENCE = ['Under 500', '500 to 2,000', '2,000 to 10,000', 'Over 10,000'];
+const STEPS = ['Event overview', 'Schedule & venue', 'Sponsorship proposal', 'Contact & submission'];
+const AUDIENCE = ['Up to 500 attendees', '500 – 2,000 attendees', '2,000 – 10,000 attendees', '10,000+ attendees'];
 const inp = 'w-full h-12 px-4 rounded-2xl border border-slate-300 bg-white text-[16px] focus:outline-none focus:border-[#CC1A22]';
 const lbl = 'block text-[13px] font-bold text-slate-700 mb-1.5 mt-4';
 
@@ -23,26 +23,26 @@ export default function SponsorRequest() {
   const [done, setDone] = useState(null);
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErr(''); };
   useEffect(() => {
-    document.title = 'Request a sponsorship · Monipack';
-    fetch(getApiUrl('/api/sponsor-page')).then((r) => r.json()).then(setPage).catch(() => setPage({ heading: 'Request a sponsorship', intro: '', terms: '', logos: [] }));
+    document.title = 'Sponsorship Request · Monipack';
+    fetch(getApiUrl('/api/sponsor-page')).then((r) => r.json()).then(setPage).catch(() => setPage({ heading: 'Sponsorship Request', intro: '', terms: '', logos: [] }));
   }, []);
   const local = (v) => (v ? new Date(`${v}:00+04:00`).toISOString() : '');
 
   const check = (s) => {
-    if (s === 0 && f.title.trim().length < 3) return 'Write the event name.';
-    if (s === 1 && !f.startsAt) return 'Choose the event date and time.';
-    if (s === 1 && f.venue.trim().length < 2) return 'Write where the event is.';
-    if (s === 1 && f.mapUrl && !/^https:\/\//i.test(f.mapUrl)) return 'The Google Maps link must start with https://';
-    if (s === 2 && !(Number(f.amount) > 0)) return 'Write the sponsorship amount you are asking for.';
-    if (s === 3 && f.coordinatorName.trim().length < 2) return 'Write the coordinator name.';
-    if (s === 3 && f.phone.replace(/\D/g, '').length < 8) return 'Write a WhatsApp number.';
-    if (s === 3 && !f.agree) return 'Please accept the terms.';
+    if (s === 0 && f.title.trim().length < 3) return 'Please enter the event name.';
+    if (s === 1 && !f.startsAt) return 'Please select the event start date and time.';
+    if (s === 1 && f.venue.trim().length < 2) return 'Please enter the event venue.';
+    if (s === 1 && f.mapUrl && !/^https:\/\//i.test(f.mapUrl)) return 'Please enter a valid Google Maps link (beginning with https://).';
+    if (s === 2 && !(Number(f.amount) > 0)) return 'Please enter the requested sponsorship amount.';
+    if (s === 3 && f.coordinatorName.trim().length < 2) return 'Please enter the coordinator’s full name.';
+    if (s === 3 && f.phone.replace(/\D/g, '').length < 8) return 'Please enter a valid WhatsApp contact number.';
+    if (s === 3 && !f.agree) return 'Please review and accept the terms and conditions to continue.';
     return '';
   };
   const next = () => { const e = check(step); if (e) { setErr(e); return; } setStep(step + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const addPhotos = async (files) => {
     const list = [...files].slice(0, 6 - photos.length);
-    for (const file of list) { try { const p = await shrinkImage(file, 1800, 0.85); setPhotos((x) => [...x, p.dataUrl].slice(0, 6)); } catch { setErr('One photo could not be read. Use JPG or PNG.'); } }
+    for (const file of list) { try { const p = await shrinkImage(file, 1800, 0.85); setPhotos((x) => [...x, p.dataUrl].slice(0, 6)); } catch { setErr('One image could not be processed. Please upload JPG or PNG files.'); } }
   };
   const submit = async () => {
     const e = check(3); if (e) { setErr(e); return; }
@@ -51,7 +51,7 @@ export default function SponsorRequest() {
       const r = await fetch(getApiUrl('/api/sponsor-requests'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...f, startsAt: local(f.startsAt), endsAt: local(f.endsAt), amount: Number(f.amount), photos }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Could not send. Please try again.');
+      if (!r.ok) throw new Error(d.error || 'Your request could not be submitted. Please try again.');
       setDone(d.ref);
     } catch (x) { setErr(x.message); }
     setBusy(false);
@@ -62,8 +62,8 @@ export default function SponsorRequest() {
     <div className="min-h-screen bg-slate-50">
       <header className="bg-[#0F172A] text-white overflow-hidden">
         <div className="max-w-3xl mx-auto px-5 pt-8 pb-5 text-center">
-          <p className="text-[12px] tracking-[0.2em] uppercase text-slate-400 mp-sr-rise">Monipack sponsorships</p>
-          <h1 className="mt-2 text-[28px] sm:text-[38px] font-extrabold leading-tight mp-sr-rise" style={{ animationDelay: '.1s' }}>{page?.heading || 'Request a sponsorship'}</h1>
+          <p className="text-[12px] tracking-[0.2em] uppercase text-slate-400 mp-sr-rise">Monipack Partnerships</p>
+          <h1 className="mt-2 text-[28px] sm:text-[38px] font-extrabold leading-tight mp-sr-rise" style={{ animationDelay: '.1s' }}>{page?.heading || 'Sponsorship Request'}</h1>
           {page?.intro && <p className="mt-3 text-[15px] text-slate-300 max-w-xl mx-auto mp-sr-rise" style={{ animationDelay: '.2s' }}>{page.intro}</p>}
         </div>
         {logos.length > 0 && (
@@ -81,8 +81,8 @@ export default function SponsorRequest() {
         {done ? (
           <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center mp-sr-rise">
             <CheckCircle2 className="w-16 h-16 mx-auto text-emerald-600" />
-            <h2 className="mt-3 text-[24px] font-extrabold">Request sent</h2>
-            <p className="mt-2 text-slate-600">Your reference is <b className="text-slate-900">{done}</b>. Monipack will review it and reply by WhatsApp{f.email ? ' and email' : ''}.</p>
+            <h2 className="mt-3 text-[24px] font-extrabold">Request submitted successfully</h2>
+            <p className="mt-2 text-slate-600">Your reference number is <b className="text-slate-900">{done}</b>. Our partnerships team will review your proposal and respond via WhatsApp{f.email ? ' and email' : ''}. Please quote this reference in any correspondence.</p>
           </div>
         ) : (
           <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7">
@@ -98,11 +98,11 @@ export default function SponsorRequest() {
 
             <div key={step} className="mp-sr-rise">
               {step === 0 && (<>
-                <label className={lbl} htmlFor="sr-title">Event name</label>
+                <label className={lbl} htmlFor="sr-title">Event title</label>
                 <input id="sr-title" className={inp} value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Nizwa Winter Festival 2026" />
-                <label className={lbl} htmlFor="sr-desc">About the event</label>
-                <textarea id="sr-desc" rows={4} className={`${inp} h-auto py-3`} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="What happens, who attends, how long it has been running" />
-                <span className={lbl}>Photos or poster (up to 6)</span>
+                <label className={lbl} htmlFor="sr-desc">Event description</label>
+                <textarea id="sr-desc" rows={4} className={`${inp} h-auto py-3`} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="Event format, target audience, key activities and previous editions" />
+                <span className={lbl}>Event images or official poster (maximum 6)</span>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {photos.map((p, i) => (
                     <span key={i} className="relative aspect-square rounded-xl overflow-hidden bg-slate-100">
@@ -118,47 +118,47 @@ export default function SponsorRequest() {
                 </div>
               </>)}
               {step === 1 && (<>
-                <span className={lbl}>Starts</span>
-                <DateField withTime value={f.startsAt} onChange={(v) => set('startsAt', v)} aria-label="Starts" className="h-12 rounded-2xl text-[16px]" />
-                <span className={lbl}>Ends (optional)</span>
-                <DateField withTime value={f.endsAt} min={f.startsAt} onChange={(v) => set('endsAt', v)} aria-label="Ends" className="h-12 rounded-2xl text-[16px]" />
-                <label className={lbl} htmlFor="sr-venue">Location</label>
+                <span className={lbl}>Start date & time</span>
+                <DateField withTime value={f.startsAt} onChange={(v) => set('startsAt', v)} aria-label="Start date and time" className="h-12 rounded-2xl text-[16px]" />
+                <span className={lbl}>End date & time (optional)</span>
+                <DateField withTime value={f.endsAt} min={f.startsAt} onChange={(v) => set('endsAt', v)} aria-label="End date and time" className="h-12 rounded-2xl text-[16px]" />
+                <label className={lbl} htmlFor="sr-venue">Venue</label>
                 <input id="sr-venue" className={inp} value={f.venue} onChange={(e) => set('venue', e.target.value)} placeholder="Nizwa Fort Grounds, Nizwa" />
                 <label className={lbl} htmlFor="sr-map">Google Maps link (optional)</label>
                 <input id="sr-map" className={inp} value={f.mapUrl} onChange={(e) => set('mapUrl', e.target.value.trim())} placeholder="https://maps.app.goo.gl/…" inputMode="url" />
-                <span className={lbl}>Expected audience</span>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Expected audience">
+                <span className={lbl}>Expected attendance</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Expected attendance">
                   {AUDIENCE.map((a) => <button key={a} type="button" role="radio" aria-checked={f.audience === a} onClick={() => set('audience', a)} className={`min-h-[44px] px-4 rounded-full border text-[14px] font-semibold ${f.audience === a ? 'bg-[#CC1A22] border-[#CC1A22] text-white' : 'border-slate-300 bg-white'}`}>{a}</button>)}
                 </div>
               </>)}
               {step === 2 && (<>
-                <label className={lbl} htmlFor="sr-amount">Sponsorship amount you are asking for (OMR)</label>
+                <label className={lbl} htmlFor="sr-amount">Requested sponsorship amount (OMR)</label>
                 <input id="sr-amount" className={`${inp} text-[20px] font-bold tabular-nums`} inputMode="decimal" value={f.amount} onChange={(e) => set('amount', e.target.value.replace(/[^\d.]/g, ''))} placeholder="300" />
-                <label className={lbl} htmlFor="sr-offer">What you offer in return</label>
-                <textarea id="sr-offer" rows={5} className={`${inp} h-auto py-3`} value={f.offer} onChange={(e) => set('offer', e.target.value)} placeholder="Roll-ups at the entrance, logo on the stage screen, announcements, a kiosk space, social media posts" />
+                <label className={lbl} htmlFor="sr-offer">Proposed sponsor benefits</label>
+                <textarea id="sr-offer" rows={5} className={`${inp} h-auto py-3`} value={f.offer} onChange={(e) => set('offer', e.target.value)} placeholder="e.g. brand visibility at entrances, logo on stage screens, MC announcements, exhibition kiosk, social media coverage" />
               </>)}
               {step === 3 && (<>
-                <label className={lbl} htmlFor="sr-name">Coordinator name</label>
+                <label className={lbl} htmlFor="sr-name">Event coordinator (full name)</label>
                 <input id="sr-name" className={inp} value={f.coordinatorName} onChange={(e) => set('coordinatorName', e.target.value)} autoComplete="name" />
-                <label className={lbl} htmlFor="sr-phone">WhatsApp number</label>
+                <label className={lbl} htmlFor="sr-phone">WhatsApp contact number</label>
                 <input id="sr-phone" className={inp} value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" autoComplete="tel" placeholder="+968 9…" />
-                <label className={lbl} htmlFor="sr-email">Email (optional)</label>
+                <label className={lbl} htmlFor="sr-email">Email address (optional)</label>
                 <input id="sr-email" className={inp} value={f.email} onChange={(e) => set('email', e.target.value)} inputMode="email" autoComplete="email" placeholder="name@company.com" />
                 <input className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={(e) => set('website', e.target.value)} />
                 {page?.terms && <div className="mt-5 p-4 rounded-2xl bg-slate-50 text-[13.5px] text-slate-600 whitespace-pre-line max-h-56 overflow-y-auto">{page.terms}</div>}
                 <label className="mt-3 flex items-start gap-3 text-[14.5px] cursor-pointer">
                   <input type="checkbox" className="mt-0.5 w-6 h-6 accent-[#CC1A22]" checked={f.agree} onChange={(e) => set('agree', e.target.checked)} />
-                  I confirm the details are correct and accept the terms.
+                  I confirm that the information provided is accurate and I accept the terms and conditions.
                 </label>
               </>)}
             </div>
 
             {err && <p role="alert" className="mt-4 text-[14px] font-semibold text-rose-700">{err}</p>}
             <div className="mt-6 flex gap-2">
-              {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className="h-14 px-5 rounded-2xl border border-slate-300 font-bold inline-flex items-center gap-2"><ArrowLeft className="w-5 h-5" /> Back</button>}
+              {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className="h-14 px-5 rounded-2xl border border-slate-300 font-bold inline-flex items-center gap-2"><ArrowLeft className="w-5 h-5" /> Previous</button>}
               {step < 3
-                ? <button type="button" onClick={next} className="flex-1 h-14 rounded-2xl bg-[#CC1A22] text-white font-extrabold text-[16px] inline-flex items-center justify-center gap-2">Next: {STEPS[step + 1]} <ArrowRight className="w-5 h-5" /></button>
-                : <button type="button" onClick={submit} disabled={busy} className="flex-1 h-14 rounded-2xl bg-[#CC1A22] text-white font-extrabold text-[16px] inline-flex items-center justify-center gap-2 disabled:opacity-60">{busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />} Send request</button>}
+                ? <button type="button" onClick={next} className="flex-1 h-14 rounded-2xl bg-[#CC1A22] text-white font-extrabold text-[16px] inline-flex items-center justify-center gap-2">Continue: {STEPS[step + 1]} <ArrowRight className="w-5 h-5" /></button>
+                : <button type="button" onClick={submit} disabled={busy} className="flex-1 h-14 rounded-2xl bg-[#CC1A22] text-white font-extrabold text-[16px] inline-flex items-center justify-center gap-2 disabled:opacity-60">{busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />} Submit request</button>}
             </div>
           </div>
         )}
