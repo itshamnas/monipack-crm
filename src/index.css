@@ -184,11 +184,16 @@ html, body {
 @keyframes mp-sr-slide { to { transform: translateX(-50%); } }
 .mp-sr-mask { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 .mp-sr-track { display: flex; width: max-content; gap: 14px; animation: mp-sr-slide 38s linear infinite; }
+.mp-sr-rev { animation-direction: reverse; animation-duration: 46s; }
 .mp-sr-mask:hover .mp-sr-track { animation-play-state: paused; }
+@keyframes mp-sr-kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.14) translate(-2%, -2%); } }
+.mp-sr-kenburns { animation: mp-sr-kenburns 24s ease-in-out infinite alternate; }
+@keyframes mp-sr-glow { 0%, 100% { transform: translate(0, 0); opacity: .7; } 50% { transform: translate(120px, 60px); opacity: 1; } }
+.mp-sr-glow { animation: mp-sr-glow 14s ease-in-out infinite; }
 .mp-sr-logo { flex: none; height: 64px; width: 132px; display: grid; place-items: center; padding: 10px 14px; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); transition: transform .3s; }
 .mp-sr-logo:hover { transform: translateY(-4px) scale(1.05); }
 .mp-sr-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
-@media (prefers-reduced-motion: reduce) { .mp-sr-track, .mp-sr-rise { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mp-sr-track, .mp-sr-rise, .mp-sr-kenburns, .mp-sr-glow { animation: none; } }
 
 /* Long lists: rows outside the screen are not drawn until scrolled into view (much faster with thousands of leads) */
 .mp-stagger > * { content-visibility: auto; contain-intrinsic-size: auto 96px; }

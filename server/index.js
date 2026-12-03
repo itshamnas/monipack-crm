@@ -38,7 +38,7 @@ import { recordMiddleware, registerVaultRoutes } from './audit/vault.js';
 import { query as dbQuery } from './db/pool.js';
 import { registerSponsorshipRoutes, startSponsorshipReminders, superAdmins as sponsorshipAdmins } from './sponsorships/index.js';
 import { registerSponsorshipPhotoRoutes } from './sponsorships/photos.js';
-import { registerSponsorRequestRoutes } from './sponsorships/requests.js';
+import { registerSponsorRequestRoutes, sponsorPageHtml } from './sponsorships/requests.js';
 import { registerTeamSetupRoutes } from './settings/teamSetup.js';
 import { registerReportRoutes } from './reports/value.js';
 import * as quotePipe from './quotes/pipeline.js';
@@ -1416,6 +1416,7 @@ app.use('/api', (req, res) => {
 // Serve static build in production (if frontend was bundled with backend)
 const distPath = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distPath)) {
+  app.get(/^\/sponsor\/?$/, sponsorPageHtml(path.join(distPath, 'index.html')));
   app.use(express.static(distPath));
   app.get('*', (req, res) => {
     res.sendFile(path.join(distPath, 'index.html'));

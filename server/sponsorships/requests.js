@@ -4,7 +4,9 @@
  * approves (a sponsorship event is made from it, ready for the MD and brand approvals) or rejects with a reason.
  * The organiser gets the super admin's own message text by WhatsApp and email; tags like {name} are filled in.
  */
+import fs from 'fs';
 import nodemailer from 'nodemailer';
+import QRCode from 'qrcode';
 import { query } from '../db/pool.js';
 import { notify } from '../notify/notify.js';
 import { queue as queueWhatsApp } from '../notify/whatsapp.js';
@@ -28,12 +30,39 @@ export const DEFAULT_PAGE = {
     rejected: 'Dear {name}, thank you for considering Monipack as a partner for "{event}" (ref {ref}). After careful review, we regret that we are unable to support this event on this occasion. {note} We wish you every success. Kind regards, Monipack Partnerships',
   },
   logos: [],
+  banner: null,
+  showcase: true,
 };
+const PUBLIC_URL = () => (process.env.PUBLIC_URL || 'https://crm.monipack.com').replace(/\/+$/, '');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** /sponsor with its own title and link preview (WhatsApp, LinkedIn, X) instead of the CRM's. */
+export function sponsorPageHtml(indexFile) {
+  return async (req, res, next) => {
+    try {
+      const s = await pageSettings();
+      const img = s.banner || s.logos[0];
+      const meta = [
+        `<meta property="og:type" content="website" />`,
+        `<meta property="og:site_name" content="Monipack" />`,
+        `<meta property="og:title" content="${esc(s.heading)} | Monipack" />`,
+        `<meta property="og:description" content="${esc(s.intro.slice(0, 200))}" />`,
+        `<meta property="og:url" content="${PUBLIC_URL()}/sponsor" />`,
+        img ? `<meta property="og:image" content="${PUBLIC_URL()}${url(img)}" />` : '',
+        `<meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}" />`,
+      ].join('\n    ');
+      const html = fs.readFileSync(indexFile, 'utf8')
+        .replace(/<title>[^<]*<\/title>/, `<title>${esc(s.heading)} | Monipack</title>`)
+        .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${esc(s.intro.slice(0, 200))}" />\n    ${meta}`);
+      res.set('Cache-Control', 'no-cache').type('html').send(html);
+    } catch (e) { next(); }
+  };
+}
 
 async function pageSettings() {
   const { rows } = await query('SELECT value FROM settings WHERE key = $1', [KEY]);
   const v = rows[0]?.value || {};
-  return { ...DEFAULT_PAGE, ...v, messages: { ...DEFAULT_PAGE.messages, ...(v.messages || {}) }, logos: Array.isArray(v.logos) ? v.logos : [] };
+  return { ...DEFAULT_PAGE, ...v, messages: { ...DEFAULT_PAGE.messages, ...(v.messages || {}) }, logos: Array.isArray(v.logos) ? v.logos : [], showcase: v.showcase !== false };
 }
 const fill = (tpl, r, extra = {}) => String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => ({
   name: r.coordinator_name, event: r.title, ref: r.ref, amount: Number(extra.amount ?? r.approved_amount ?? r.amount).toFixed(3), note: extra.note ?? r.admin_note ?? '',
@@ -79,7 +108,31 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
   // Public: page text, terms and logos
   app.get('/api/sponsor-page', h(async (req, res) => {
     const s = await pageSettings();
-    res.json({ heading: s.heading, intro: s.intro, terms: s.terms, logos: s.logos.map(url) });
+    let showcase = [];
+    if (s.showcase) {
+      const { rows } = await query(`SELECT title, starts_at, venue, photo_keys->>0 AS photo FROM sponsorship_requests
+        WHERE status = 'approved' AND jsonb_array_length(photo_keys) > 0 ORDER BY starts_at DESC NULLS LAST LIMIT 8`);
+      showcase = rows.map((r) => ({ title: r.title, startsAt: r.starts_at, venue: r.venue, photo: url(r.photo) }));
+    }
+    res.set('Cache-Control', 'no-cache');
+    res.json({ heading: s.heading, intro: s.intro, terms: s.terms, logos: s.logos.map(url), banner: url(s.banner), showcase });
+  }));
+
+  // Public: an organiser checks the status of a request with the reference and the phone number used
+  app.post('/api/sponsor-requests/status', formLimiter, h(async (req, res) => {
+    const ref = clean(req.body?.ref, 30).toUpperCase();
+    const digits = String(req.body?.phone || '').replace(/\D/g, '').slice(-8);
+    if (!ref || digits.length < 8) throw fail(400, 'Please enter your reference number and the WhatsApp number used in the request.');
+    const { rows: [r] } = await query('SELECT * FROM sponsorship_requests WHERE upper(ref) = $1', [ref]);
+    if (!r || String(r.phone).replace(/\D/g, '').slice(-8) !== digits) throw fail(404, 'No request matches this reference number and phone number.');
+    res.json({ ref: r.ref, title: r.title, status: r.status, submittedAt: r.created_at, decidedAt: r.decided_at,
+      approvedAmount: r.status === 'approved' && r.approved_amount != null ? Number(r.approved_amount) : null, note: r.status === 'new' ? '' : (r.admin_note || '') });
+  }));
+
+  // Super admin: QR code of the public link, for posters and flyers
+  app.get('/api/sponsor-page/qr', ...admin, h(async (req, res) => {
+    const png = await QRCode.toBuffer(`${PUBLIC_URL()}/sponsor`, { margin: 2, width: 1024, errorCorrectionLevel: 'H', color: { dark: '#0F172A', light: '#FFFFFF' } });
+    res.set('Content-Disposition', 'attachment; filename="monipack-sponsorship-request-qr.png"').type('png').send(png);
   }));
 
   // Public: send a request
@@ -118,7 +171,7 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
   // Super admin: page settings (text, terms, message templates, logos)
   app.get('/api/sponsor-page/settings', ...admin, h(async (req, res) => {
     const s = await pageSettings();
-    res.json({ ...s, logoUrls: s.logos.map(url), defaults: DEFAULT_PAGE });
+    res.json({ ...s, logoUrls: s.logos.map(url), bannerUrl: url(s.banner), defaults: DEFAULT_PAGE });
   }));
   app.put('/api/sponsor-page/settings', ...admin, largeJsonParser, h(async (req, res) => {
     const cur = await pageSettings(); const b = req.body || {};
@@ -129,9 +182,12 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
       intro: text(b.intro ?? cur.intro, 1500), terms: text(b.terms ?? cur.terms, 8000),
       messages: Object.fromEntries(['received', 'approved', 'rejected'].map((k) => [k, text(b.messages?.[k] ?? cur.messages[k], 1000) || DEFAULT_PAGE.messages[k]])),
       logos: logos.slice(0, 20),
+      banner: b.removeBanner ? null : cur.banner,
+      showcase: b.showcase !== undefined ? b.showcase !== false : cur.showcase,
     };
+    if (b.newBanner) { const img = decodeImage(b.newBanner, 6 * 1024 * 1024); if (!img) throw fail(400, 'The banner image could not be processed. Please upload a JPG or PNG.'); next.banner = write(img); }
     await query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [KEY, JSON.stringify(next)]);
-    res.json({ ...next, logoUrls: next.logos.map(url), defaults: DEFAULT_PAGE });
+    res.json({ ...next, logoUrls: next.logos.map(url), bannerUrl: url(next.banner), defaults: DEFAULT_PAGE });
   }));
 
   // Super admin: the requests
