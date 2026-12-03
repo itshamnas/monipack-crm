@@ -16,7 +16,7 @@ const lbl = 'block text-[13px] font-bold text-slate-700 mb-1.5 mt-4';
 export default function SponsorRequest() {
   const [page, setPage] = useState(null);
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ title: '', description: '', startsAt: '', endsAt: '', venue: '', mapUrl: '', audience: '', amount: '', offer: '', coordinatorName: '', phone: '', email: '', agree: false, website: '' });
+  const [f, setF] = useState({ title: '', description: '', startsAt: '', endsAt: '', venue: '', mapUrl: '', audience: '', amount: '', offer: '', coordinatorName: '', phone: '', email: '', organisation: '', crNumber: '', agree: false, website: '' });
   const [photos, setPhotos] = useState([]); // data URLs
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,6 +37,8 @@ export default function SponsorRequest() {
     if (s === 2 && !(Number(f.amount) > 0)) return 'Please enter the requested sponsorship amount.';
     if (s === 3 && f.coordinatorName.trim().length < 2) return 'Please enter the coordinator’s full name.';
     if (s === 3 && f.phone.replace(/\D/g, '').length < 8) return 'Please enter a valid WhatsApp contact number.';
+    if (s === 3 && f.crNumber && !/^\d{4,12}$/.test(f.crNumber)) return 'Please enter a valid Commercial Registration (CR) number (digits only).';
+    if (s === 3 && f.crNumber && f.organisation.trim().length < 2) return 'Please enter the registered name of the organising entity for this CR number.';
     if (s === 3 && !f.agree) return 'Please review and accept the terms and conditions to continue.';
     return '';
   };
@@ -148,6 +150,21 @@ export default function SponsorRequest() {
                 <textarea id="sr-offer" rows={5} className={`${inp} h-auto py-3`} value={f.offer} onChange={(e) => set('offer', e.target.value)} placeholder="e.g. brand visibility at entrances, logo on stage screens, MC announcements, exhibition kiosk, social media coverage" />
               </>)}
               {step === 3 && (<>
+                <fieldset className="mt-4 p-4 rounded-2xl border border-slate-200 bg-slate-50/60">
+                  <legend className="px-1 text-[13px] font-bold text-slate-700">Organising entity <span className="font-medium text-slate-500">(optional)</span></legend>
+                  <p className="text-[12.5px] text-slate-500 -mt-0.5">For registered companies, institutions and associations. Individuals may leave this section blank.</p>
+                  <div className="grid sm:grid-cols-[1fr_200px] gap-x-3">
+                    <div>
+                      <label className={lbl} htmlFor="sr-org">Registered name</label>
+                      <input id="sr-org" className={inp} value={f.organisation} onChange={(e) => set('organisation', e.target.value)} autoComplete="organization" placeholder="e.g. Nizwa Events & Exhibitions LLC" />
+                    </div>
+                    <div>
+                      <label className={lbl} htmlFor="sr-cr">CR number</label>
+                      <input id="sr-cr" className={`${inp} tabular-nums tracking-wide`} value={f.crNumber} onChange={(e) => set('crNumber', e.target.value.replace(/\D/g, '').slice(0, 12))} inputMode="numeric" autoComplete="off" placeholder="1234567" aria-describedby="sr-cr-help" />
+                    </div>
+                  </div>
+                  <p id="sr-cr-help" className="mt-1.5 text-[12px] text-slate-500">Commercial Registration number as shown on the CR certificate, digits only.</p>
+                </fieldset>
                 <label className={lbl} htmlFor="sr-name">Event coordinator (full name)</label>
                 <input id="sr-name" className={inp} value={f.coordinatorName} onChange={(e) => set('coordinatorName', e.target.value)} autoComplete="name" />
                 <label className={lbl} htmlFor="sr-phone">WhatsApp contact number</label>
