@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink, QrCode, Share2 } from 'lucide-react';
+import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink, QrCode, Share2, Building2 } from 'lucide-react';
 import { getApiUrl } from '../../api/config.js';
 import { shrinkImage } from '../../utils/imageShrink.js';
 
@@ -79,6 +79,7 @@ function RequestCard({ r, authFetch, showToast, onDone, onOpenEvent }) {
           <span className="flex gap-2"><MapPin className="w-4 h-4 mt-0.5 text-slate-400 flex-none" />{r.venue}{r.mapUrl && <a href={r.mapUrl} target="_blank" rel="noreferrer" className="text-[#CC1A22] font-semibold inline-flex items-center gap-1">Map <ExternalLink className="w-3 h-3" /></a>}</span>
           <span className="flex gap-2"><Users className="w-4 h-4 mt-0.5 text-slate-400 flex-none" />{r.audience || 'Attendance not specified'}</span>
           <span className="flex gap-2"><Phone className="w-4 h-4 mt-0.5 text-slate-400 flex-none" />{r.coordinatorName} · <a href={`tel:${r.phone}`} className="font-semibold">{r.phone}</a></span>
+          {r.organisation && <span className="flex gap-2"><Building2 className="w-4 h-4 mt-0.5 text-slate-400 flex-none" /><span>{r.organisation}{r.crNumber && <span className="ml-1.5 inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-[12px] font-bold tabular-nums">CR {r.crNumber}</span>}</span></span>}
           {r.email && <span className="flex gap-2"><Mail className="w-4 h-4 mt-0.5 text-slate-400 flex-none" /><a href={`mailto:${r.email}`}>{r.email}</a></span>}
         </div>
         {r.description && <p className="mt-3 text-[14px] text-slate-600 whitespace-pre-line">{r.description}</p>}

@@ -95,7 +95,7 @@ const formLimiter = (req, res, next) => { // 10 requests an hour per connection
 const out = (r) => ({
   id: String(r.id), ref: r.ref, title: r.title, description: r.description || '', startsAt: r.starts_at, endsAt: r.ends_at, venue: r.venue || '',
   mapUrl: r.map_url || '', audience: r.audience || '', amount: Number(r.amount), offer: r.offer || '', coordinatorName: r.coordinator_name,
-  phone: r.phone, email: r.email || '', photos: (r.photo_keys || []).map(url), status: r.status, adminNote: r.admin_note || '',
+  phone: r.phone, email: r.email || '', organisation: r.organisation || '', crNumber: r.cr_number || '', photos: (r.photo_keys || []).map(url), status: r.status, adminNote: r.admin_note || '',
   approvedAmount: r.approved_amount != null ? Number(r.approved_amount) : null, eventId: r.event_id ? String(r.event_id) : null,
   decidedAt: r.decided_at, createdAt: r.created_at,
 });
@@ -143,6 +143,7 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
       title: clean(b.title), description: text(b.description, 3000), starts_at: iso(b.startsAt), ends_at: iso(b.endsAt), venue: clean(b.venue),
       map_url: clean(b.mapUrl, 600), audience: clean(b.audience, 120), amount: Math.max(0, Math.round((Number(b.amount) || 0) * 1000) / 1000),
       offer: text(b.offer, 3000), coordinator_name: clean(b.coordinatorName, 120), phone: clean(b.phone, 40), email: clean(b.email, 200).toLowerCase(),
+      organisation: clean(b.organisation, 200), cr_number: String(b.crNumber ?? '').replace(/[\s-]/g, '').slice(0, 20),
     };
     if (r.title.length < 3) throw fail(400, 'Please enter the event name.');
     if (!r.starts_at) throw fail(400, 'Please select the event start date and time.');
@@ -152,6 +153,8 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
     if (r.coordinator_name.length < 2) throw fail(400, 'Please enter the coordinator’s full name.');
     if (r.phone.replace(/\D/g, '').length < 8) throw fail(400, 'Please enter a valid WhatsApp contact number.');
     if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(r.email)) throw fail(400, 'Please enter a valid email address.');
+    if (r.cr_number && !/^\d{4,12}$/.test(r.cr_number)) throw fail(400, 'Please enter a valid Commercial Registration (CR) number (digits only).');
+    if (r.cr_number && r.organisation.length < 2) throw fail(400, 'Please enter the registered name of the organising entity for this CR number.');
     if (b.agree !== true) throw fail(400, 'Please review and accept the terms and conditions to continue.');
     const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 6).map((d) => decodeImage(d, 8 * 1024 * 1024));
     if (photos.some((p) => !p)) throw fail(400, 'One image could not be processed. Please upload JPG or PNG files.');
@@ -159,11 +162,11 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
     const { rows: [{ n }] } = await query("SELECT count(*)::int + 1 AS n FROM sponsorship_requests WHERE created_at >= date_trunc('year', now())");
     const ref = `SR-${new Date().getFullYear()}-${String(n).padStart(3, '0')}-${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
     const { rows: [row] } = await query(
-      `INSERT INTO sponsorship_requests (ref, title, description, starts_at, ends_at, venue, map_url, audience, amount, offer, coordinator_name, phone, email, photo_keys, ip)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-      [ref, r.title, r.description, r.starts_at, r.ends_at, r.venue, r.map_url, r.audience, r.amount, r.offer, r.coordinator_name, r.phone, r.email, JSON.stringify(keys), String(req.ip || '').slice(0, 64)]);
+      `INSERT INTO sponsorship_requests (ref, title, description, starts_at, ends_at, venue, map_url, audience, amount, offer, coordinator_name, phone, email, photo_keys, ip, organisation, cr_number)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+      [ref, r.title, r.description, r.starts_at, r.ends_at, r.venue, r.map_url, r.audience, r.amount, r.offer, r.coordinator_name, r.phone, r.email, JSON.stringify(keys), String(req.ip || '').slice(0, 64), r.organisation, r.cr_number]);
     const admins = await superAdmins();
-    notify(admins, { kind: 'sponsorship', title: `New sponsorship request received: ${r.title}`, body: `Requested amount: OMR ${r.amount.toFixed(3)} · Coordinator: ${r.coordinator_name}`, link: 'sponsorships' });
+    notify(admins, { kind: 'sponsorship', title: `New sponsorship request received: ${r.title}`, body: `Requested amount: OMR ${r.amount.toFixed(3)} · ${r.organisation ? `${r.organisation}${r.cr_number ? ` (CR ${r.cr_number})` : ''} · ` : ''}Coordinator: ${r.coordinator_name}`, link: 'sponsorships' });
     tell(row, 'received', {}, admins[0] || null);
     res.status(201).json({ ref });
   }));
@@ -213,7 +216,7 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
       eventId = e.id;
       await query("INSERT INTO sponsorship_parties (event_id, kind, company, share_pct, sort) VALUES ($1, 'monipack', 'Monipack (Morooj Nizwa International LLC)', 100, 0)", [eventId]);
       await afterContentChange({ query }, eventId, req.user.name).catch((e) => console.error('[sponsor request fingerprint]', e.message));
-      await query('INSERT INTO sponsorship_activity (event_id, actor, action) VALUES ($1, $2, $3)', [eventId, `${req.user.name} (super admin)`, `Created from approved sponsorship request ${r.ref}`]);
+      await query('INSERT INTO sponsorship_activity (event_id, actor, action) VALUES ($1, $2, $3)', [eventId, `${req.user.name} (super admin)`, `Created from approved sponsorship request ${r.ref}${r.organisation ? ` · Organiser: ${r.organisation}${r.cr_number ? ` (CR ${r.cr_number})` : ''}` : ''}`]);
     }
     const { rows: [row] } = await query(
       `UPDATE sponsorship_requests SET status = $1, admin_note = $2, approved_amount = $3, event_id = $4, decided_by = $5, decided_at = now() WHERE id = $6 RETURNING *`,
