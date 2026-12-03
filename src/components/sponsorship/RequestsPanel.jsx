@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink } from 'lucide-react';
+import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink, QrCode, Share2 } from 'lucide-react';
 import { getApiUrl } from '../../api/config.js';
 import { shrinkImage } from '../../utils/imageShrink.js';
 
@@ -17,6 +17,15 @@ export default function RequestsPanel({ authFetch, showToast, onOpenEvent, onCou
   const load = () => authFetch('/api/sponsor-requests').then((r) => r.json()).then((d) => { setList(d); onCount?.(d.filter((x) => x.status === 'new').length); }).catch(() => setList([]));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const link = `${window.location.origin}/sponsor`;
+  const downloadQr = async () => {
+    try {
+      const r = await authFetch('/api/sponsor-page/qr');
+      if (!r.ok) throw new Error('The QR code could not be generated.');
+      const u = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement('a'), { href: u, download: 'monipack-sponsorship-request-qr.png' });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+    } catch (e) { showToast?.(e.message, 'error'); }
+  };
 
   return (
     <div className="space-y-3">
@@ -26,6 +35,8 @@ export default function RequestsPanel({ authFetch, showToast, onOpenEvent, onCou
           <a href={link} target="_blank" rel="noreferrer" className="font-bold text-[#CC1A22] break-all">{link}</a>
         </div>
         <button type="button" className={`${btn} border border-slate-300`} onClick={() => { navigator.clipboard?.writeText(link); showToast?.('Link copied'); }}><Copy className="w-4 h-4" /> Copy link</button>
+        <button type="button" className={`${btn} border border-slate-300`} onClick={downloadQr}><QrCode className="w-4 h-4" /> QR code</button>
+        <a className={`${btn} border border-slate-300`} href={`https://wa.me/?text=${encodeURIComponent(`Planning an event in Oman? Submit your sponsorship proposal to Monipack: ${link}`)}`} target="_blank" rel="noreferrer"><Share2 className="w-4 h-4" /> Share on WhatsApp</a>
         <button type="button" className={`${btn} border border-slate-300`} onClick={() => setSettings(!settings)}><Settings2 className="w-4 h-4" /> Page & message settings</button>
       </div>
       {settings && <PageSettings authFetch={authFetch} showToast={showToast} onClose={() => setSettings(false)} />}
@@ -98,6 +109,8 @@ function RequestCard({ r, authFetch, showToast, onDone, onOpenEvent }) {
 function PageSettings({ authFetch, showToast, onClose }) {
   const [s, setS] = useState(null);
   const [newLogos, setNewLogos] = useState([]);
+  const [newBanner, setNewBanner] = useState(null);
+  const [removeBanner, setRemoveBanner] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { authFetch('/api/sponsor-page/settings').then((r) => r.json()).then(setS).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return <div className={`${card} p-6 grid place-items-center`}><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>;
@@ -106,10 +119,10 @@ function PageSettings({ authFetch, showToast, onClose }) {
   const save = async () => {
     setBusy(true);
     try {
-      const res = await authFetch('/api/sponsor-page/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ heading: s.heading, intro: s.intro, terms: s.terms, messages: s.messages, keepLogos: s.logos, newLogos }) });
+      const res = await authFetch('/api/sponsor-page/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ heading: s.heading, intro: s.intro, terms: s.terms, messages: s.messages, keepLogos: s.logos, newLogos, newBanner, removeBanner, showcase: s.showcase }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Unable to save. Please try again.');
-      setS(d); setNewLogos([]); showToast?.('Settings saved');
+      setS(d); setNewLogos([]); setNewBanner(null); setRemoveBanner(false); showToast?.('Settings saved');
     } catch (e) { showToast?.(e.message, 'error'); }
     setBusy(false);
   };
@@ -121,6 +134,18 @@ function PageSettings({ authFetch, showToast, onClose }) {
       <label className={lab} htmlFor="sp-h">Heading</label><input id="sp-h" className={inp} value={s.heading} onChange={(e) => set('heading', e.target.value)} />
       <label className={lab} htmlFor="sp-i">Introduction text</label><textarea id="sp-i" rows={3} className={inp} value={s.intro} onChange={(e) => set('intro', e.target.value)} />
       <label className={lab} htmlFor="sp-t">Terms and conditions</label><textarea id="sp-t" rows={6} className={inp} value={s.terms} onChange={(e) => set('terms', e.target.value)} />
+      <span className={lab}>Header banner image (wide landscape photo, at least 1600 px across)</span>
+      <div className="flex flex-wrap items-center gap-3">
+        {(newBanner || (!removeBanner && s.bannerUrl)) && <img src={newBanner || getApiUrl(s.bannerUrl)} alt="" className="w-56 h-24 rounded-xl object-cover border border-slate-200" />}
+        <label className={`${btn} border border-slate-300 cursor-pointer`}><ImagePlus className="w-4 h-4" /> {s.bannerUrl || newBanner ? 'Replace banner' : 'Upload banner'}
+          <input type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { const p = await shrinkImage(f, 2200, 0.85); setNewBanner(p.dataUrl); setRemoveBanner(false); } catch { showToast?.('The image could not be processed.', 'error'); } }} />
+        </label>
+        {(newBanner || (!removeBanner && s.bannerUrl)) && <button type="button" className="text-[13px] font-semibold text-rose-700" onClick={() => { setNewBanner(null); setRemoveBanner(true); }}>Remove banner</button>}
+      </div>
+      <label className="mt-4 flex items-center gap-3 text-[14px] font-semibold cursor-pointer">
+        <input type="checkbox" className="w-5 h-5 accent-[#CC1A22]" checked={s.showcase !== false} onChange={(e) => set('showcase', e.target.checked)} />
+        Show approved events (with their photos) on the public page under "Events we have supported"
+      </label>
       <span className={lab}>Brand logos for the animated showcase (transparent PNG recommended)</span>
       <div className="flex flex-wrap gap-2">
         {s.logos.map((k, i) => <span key={k} className="relative w-28 h-16 rounded-xl border border-slate-200 grid place-items-center p-2"><img src={getApiUrl(s.logoUrls[i])} alt="" className="max-h-full max-w-full object-contain" /><button type="button" aria-label="Remove logo" onClick={() => setS((x) => ({ ...x, logos: x.logos.filter((_, j) => j !== i), logoUrls: x.logoUrls.filter((_, j) => j !== i) }))} className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white grid place-items-center"><X className="w-3.5 h-3.5" /></button></span>)}

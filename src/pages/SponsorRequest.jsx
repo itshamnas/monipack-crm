@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, ImagePlus, X, ArrowLeft, ArrowRight, Send } from 'lucide-react';
+import { CheckCircle2, Loader2, ImagePlus, X, ArrowLeft, ArrowRight, Send, Search, CalendarDays, MapPin, Clock, XCircle } from 'lucide-react';
 import { getApiUrl } from '../api/config.js';
 import DateField from '../components/ui/DateField.jsx';
 import { shrinkImage } from '../utils/imageShrink.js';
@@ -21,6 +21,7 @@ export default function SponsorRequest() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const [track, setTrack] = useState(false);
   const set = (k, v) => { setF((x) => ({ ...x, [k]: v })); setErr(''); };
   useEffect(() => {
     document.title = 'Sponsorship Request · Monipack';
@@ -58,26 +59,35 @@ export default function SponsorRequest() {
   };
 
   const logos = page?.logos || [];
+  const strip = logos.length ? Array.from({ length: Math.ceil(8 / logos.length) }).flatMap(() => logos) : [];
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="bg-[#0F172A] text-white overflow-hidden">
-        <div className="max-w-3xl mx-auto px-5 pt-8 pb-5 text-center">
-          <p className="text-[12px] tracking-[0.2em] uppercase text-slate-400 mp-sr-rise">Monipack Partnerships</p>
-          <h1 className="mt-2 text-[28px] sm:text-[38px] font-extrabold leading-tight mp-sr-rise" style={{ animationDelay: '.1s' }}>{page?.heading || 'Sponsorship Request'}</h1>
-          {page?.intro && <p className="mt-3 text-[15px] text-slate-300 max-w-xl mx-auto mp-sr-rise" style={{ animationDelay: '.2s' }}>{page.intro}</p>}
+      <header className="relative bg-[#0B1120] text-white overflow-hidden isolate">
+        {page?.banner && <img src={getApiUrl(page.banner)} alt="" className="absolute inset-0 -z-10 w-full h-full object-cover mp-sr-kenburns" />}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#0B1120]/45 via-[#0B1120]/60 to-[#0B1120]/95" />
+        <div className="absolute -z-10 -top-24 -left-24 w-80 h-80 rounded-full bg-[#CC1A22]/30 blur-3xl mp-sr-glow" aria-hidden="true" />
+        <div className="max-w-3xl mx-auto px-5 pt-10 sm:pt-16 pb-6 text-center">
+          <p className="text-[12px] tracking-[0.25em] uppercase text-slate-300 mp-sr-rise">Monipack Partnerships</p>
+          <h1 className="mt-3 text-[30px] sm:text-[44px] font-extrabold leading-[1.1] mp-sr-rise" style={{ animationDelay: '.12s' }}>{page?.heading || 'Sponsorship Request'}</h1>
+          {page?.intro && <p className="mt-4 text-[15px] sm:text-[16.5px] text-slate-300 max-w-xl mx-auto mp-sr-rise" style={{ animationDelay: '.24s' }}>{page.intro}</p>}
+          <div className="mt-6 flex flex-wrap justify-center gap-2 mp-sr-rise" style={{ animationDelay: '.36s' }}>
+            <a href="#sr-form" className="h-12 px-6 rounded-full bg-[#CC1A22] text-white font-bold inline-flex items-center gap-2 shadow-lg shadow-[#CC1A22]/30">Submit a proposal <ArrowRight className="w-4 h-4" /></a>
+            <button type="button" onClick={() => setTrack(!track)} className="h-12 px-6 rounded-full border border-white/30 text-white font-bold inline-flex items-center gap-2 backdrop-blur hover:bg-white/10"><Search className="w-4 h-4" /> Track a request</button>
+          </div>
         </div>
         {logos.length > 0 && (
-          <div className="py-4 border-t border-white/10 mp-sr-mask" aria-label="Monipack brands">
-            <div className="mp-sr-track">
-              {[...logos, ...logos, ...logos, ...logos].slice(0, Math.max(12, logos.length * 2)).concat([...logos, ...logos, ...logos, ...logos].slice(0, Math.max(12, logos.length * 2))).map((u, i) => (
-                <span key={i} className="mp-sr-logo"><img src={getApiUrl(u)} alt="" loading="lazy" /></span>
-              ))}
-            </div>
+          <div className="pb-6 space-y-3 mp-sr-mask" aria-label="Monipack brands">
+            {[false, true].map((rev) => (
+              <div key={String(rev)} className={`mp-sr-track ${rev ? 'mp-sr-rev' : ''}`}>
+                {Array.from({ length: 2 }).flatMap((_, h) => strip.map((u, i) => <span key={`${h}-${i}`} className="mp-sr-logo"><img src={getApiUrl(u)} alt="" loading="lazy" /></span>))}
+              </div>
+            ))}
           </div>
         )}
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-6 sm:py-10">
+      <main id="sr-form" className="max-w-2xl mx-auto px-4 py-6 sm:py-10 scroll-mt-4">
+        {track && <TrackRequest onClose={() => setTrack(false)} />}
         {done ? (
           <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center mp-sr-rise">
             <CheckCircle2 className="w-16 h-16 mx-auto text-emerald-600" />
@@ -162,8 +172,74 @@ export default function SponsorRequest() {
             </div>
           </div>
         )}
-        <p className="mt-6 text-center text-[12.5px] text-slate-500">Morooj Nizwa International LLC · www.monipack.com · www.shop.monipack.com</p>
+        {page?.showcase?.length > 0 && (
+          <section className="mt-10" aria-labelledby="sr-showcase">
+            <h2 id="sr-showcase" className="text-[20px] font-extrabold text-slate-900">Events we have supported</h2>
+            <p className="text-[14px] text-slate-500">A selection of events sponsored by Monipack and its brands.</p>
+            <ul className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {page.showcase.map((e, i) => (
+                <li key={i} className="group relative aspect-[4/5] sm:aspect-square rounded-2xl overflow-hidden bg-slate-200 mp-sr-rise" style={{ animationDelay: `${i * 0.06}s` }}>
+                  <img src={getApiUrl(e.photo)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                  <span className="absolute bottom-0 p-3 text-white">
+                    <b className="block text-[14px] leading-snug">{e.title}</b>
+                    <span className="block text-[11.5px] text-white/80">{[e.startsAt && new Date(e.startsAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }), e.venue].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="mt-8 text-center text-[12.5px] text-slate-500">Morooj Nizwa International LLC · www.monipack.com · www.shop.monipack.com</p>
       </main>
+    </div>
+  );
+}
+
+/** Organisers check a request with the reference number and the WhatsApp number they used. */
+function TrackRequest({ onClose }) {
+  const [ref, setRef] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState('');
+  const go = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(''); setRes(null);
+    try {
+      const r = await fetch(getApiUrl('/api/sponsor-requests/status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref, phone }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'The status could not be retrieved. Please try again.');
+      setRes(d);
+    } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const ST = {
+    new: [Clock, 'Under review', 'Your proposal has been received and is being reviewed by our partnerships team.', 'bg-amber-50 border-amber-200 text-amber-900'],
+    approved: [CheckCircle2, 'Approved', 'Your sponsorship request has been approved. The sponsorship agreement will be shared with you for signature.', 'bg-emerald-50 border-emerald-200 text-emerald-900'],
+    rejected: [XCircle, 'Not approved', 'We are unable to support this event on this occasion. Thank you for considering Monipack.', 'bg-slate-50 border-slate-200 text-slate-800'],
+  };
+  const st = res && ST[res.status];
+  return (
+    <div className="mb-6 bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 mp-sr-rise">
+      <div className="flex items-start gap-3">
+        <div className="mr-auto"><h2 className="text-[19px] font-extrabold">Track a request</h2><p className="text-[13.5px] text-slate-500">Enter the reference number you received and the WhatsApp number used in the request.</p></div>
+        <button type="button" onClick={onClose} aria-label="Close" className="w-10 h-10 rounded-full hover:bg-slate-100 grid place-items-center"><X className="w-5 h-5" /></button>
+      </div>
+      <form onSubmit={go} className="mt-4 grid sm:grid-cols-[1fr_1fr_auto] gap-2">
+        <input className={inp} value={ref} onChange={(e) => setRef(e.target.value.toUpperCase())} placeholder="SR-2026-001-AB" aria-label="Reference number" autoCapitalize="characters" />
+        <input className={inp} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+968 9…" inputMode="tel" aria-label="WhatsApp number" />
+        <button type="submit" disabled={busy || !ref || !phone} className="h-12 px-6 rounded-2xl bg-[#0F172A] text-white font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} Check status</button>
+      </form>
+      {err && <p role="alert" className="mt-3 text-[14px] font-semibold text-rose-700">{err}</p>}
+      {st && (() => { const [Icon, label, text, cls] = st; return (
+        <div className={`mt-4 p-4 rounded-2xl border ${cls}`} role="status">
+          <p className="flex items-center gap-2 font-extrabold text-[16px]"><Icon className="w-5 h-5" /> {label}</p>
+          <p className="mt-1 text-[14px] font-semibold">{res.title} · {res.ref}</p>
+          <p className="mt-1 text-[14px]">{text}</p>
+          {res.approvedAmount != null && <p className="mt-1 text-[14px]">Approved amount: <b>OMR {res.approvedAmount.toFixed(3)}</b></p>}
+          {res.note && <p className="mt-1 text-[14px]">Note from Monipack: {res.note}</p>}
+          <p className="mt-2 text-[12.5px] opacity-75">Submitted {new Date(res.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}{res.decidedAt ? ` · Decided ${new Date(res.decidedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
+        </div>); })()}
     </div>
   );
 }
