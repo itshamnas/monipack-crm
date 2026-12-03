@@ -706,6 +706,15 @@ export default function Quotations({
   };
 
   // Always one empty row at the end: start typing in it and the next row appears (no "Add row" clicks)
+  // Customers from earlier quotations (newest first), for search and automatic prefill
+  const knownCustomers = useMemo(() => {
+    const m = new Map();
+    [...(quotations || [])].sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0)).forEach((q) => {
+      const k = String(q.customerName || '').trim().toLowerCase();
+      if (k && !m.has(k)) m.set(k, q);
+    });
+    return m;
+  }, [quotations]);
   const isBlankRow = (it) => !it || (!String(it.item || '').trim() && !it.productId && !Number(it.unitPriceOMR));
   useEffect(() => {
     if (activeView !== 'create') return;
@@ -964,10 +973,26 @@ export default function Quotations({
                 type="text"
                 required
                 value={form.customerName}
-                onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-                placeholder="e.g. Nizwa Oasis Hotel & Suites"
+                list="q-customer-list"
+                autoComplete="off"
+                onChange={(e) => {
+                  const name = e.target.value;
+                  // Known customer: fill in their contact, address and sales rep from their latest quotation
+                  const prev = knownCustomers.get(name.trim().toLowerCase());
+                  setForm((f) => (prev ? {
+                    ...f, customerName: name,
+                    attn: f.attn || prev.attn || '',
+                    address: (!f.address || f.address === 'Muscat, Sultanate of Oman') ? (prev.address || f.address) : f.address,
+                    salesRep: f.salesRep || prev.salesRep || '',
+                    leadId: f.leadId || prev.leadId || '',
+                  } : { ...f, customerName: name }));
+                }}
+                placeholder="Start typing to search existing customers"
                 className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition"
               />
+              <datalist id="q-customer-list">
+                {[...knownCustomers.values()].slice(0, 300).map((q) => <option key={q.id} value={q.customerName} />)}
+              </datalist>
             </div>
 
             <div>
@@ -1167,7 +1192,7 @@ export default function Quotations({
 
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Price (OMR)
+                        Unit price (OMR)
                       </label>
                       <input
                         type="number"
@@ -1180,9 +1205,17 @@ export default function Quotations({
                     </div>
                   </div>
 
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">VAT</span>
+                    {[5, 0].map((r) => (
+                      <button key={r} type="button" disabled={!form.enableVat} aria-pressed={lineRate(item) === r} onClick={() => handleItemChange(idx, 'vatRate', r)}
+                        className={`h-9 px-4 rounded-lg text-xs font-bold border disabled:opacity-40 ${lineRate(item) === r ? 'bg-slate-900 border-slate-900 text-white' : 'border-slate-200 text-slate-600'}`}>{r === 5 ? 'Standard 5%' : 'Zero-rated 0%'}</button>
+                    ))}
+                  </div>
+
                   {/* Line Total */}
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                    <span className="text-slate-400 font-bold uppercase text-[10px]">Row Total:</span>
+                    <span className="text-slate-400 font-bold uppercase text-[10px]">Line total:</span>
                     <span className="font-mono font-black text-slate-900">
                       OMR {((Number(item.quantity) || 0) * (Number(item.unitPriceOMR) || 0)).toFixed(3)}
                     </span>

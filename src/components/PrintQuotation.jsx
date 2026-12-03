@@ -168,8 +168,15 @@ export default function PrintQuotation({ quotation, onClose, onUpdateTerms, onUp
 
   const handlePrint = () => {
     setIsEditingTerms(false);
+    // The browser names the saved PDF after the page title: use the quotation number and customer
+    const before = document.title;
+    const safe = (v) => String(v || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    document.title = ['Quotation', safe(quotation.code), safe(quotation.customerName)].filter(Boolean).join(' - ');
+    const restore = () => { document.title = before; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
     setTimeout(() => {
       window.print();
+      setTimeout(restore, 1500);
     }, 100);
   };
 

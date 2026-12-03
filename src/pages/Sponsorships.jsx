@@ -543,7 +543,7 @@ export default function Sponsorships({ authFetch, showToast }) {
         <span className="hidden lg:contents"><button type="button" onClick={startNew} disabled={!meta} className={`${btn} bg-[#CC1A22] text-white`}><Plus className="w-4 h-4" /> New event</button></span>
       </div>
       <div className="flex gap-1 p-1 rounded-xl bg-slate-100 w-fit" role="tablist">
-        {[['events', 'Events'], ['requests', `Requests${newReq ? ` (${newReq} new)` : ''}`]].map(([k, t]) => (
+        {[['events', 'Events'], ['requests', `Requests${newReq ? ` (${newReq} pending)` : ''}`]].map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={pane === k} onClick={() => setPane(k)} className={`h-10 px-4 rounded-lg text-[14px] font-bold ${pane === k ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}>{t}</button>
         ))}
       </div>
