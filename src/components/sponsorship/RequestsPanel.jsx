@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink, QrCode, Share2, Building2 } from 'lucide-react';
+import { Loader2, Check, X, Copy, MapPin, CalendarDays, Phone, Mail, Users, Settings2, ImagePlus, ExternalLink, QrCode, Share2, Building2, GalleryHorizontalEnd } from 'lucide-react';
 import { getApiUrl } from '../../api/config.js';
 import { shrinkImage } from '../../utils/imageShrink.js';
+import ShowcaseManager from './ShowcaseManager.jsx';
 
 /** Super admin: sponsorship requests from the public page (/sponsor), and that page's text, terms, logos and messages. */
 const card = 'bg-white rounded-2xl border border-slate-200';
@@ -14,6 +15,7 @@ const BADGE = { new: ['Pending review', 'bg-amber-100 text-amber-800'], approved
 export default function RequestsPanel({ authFetch, showToast, onOpenEvent, onCount }) {
   const [list, setList] = useState(null);
   const [settings, setSettings] = useState(false);
+  const [showcase, setShowcase] = useState(false);
   const load = () => authFetch('/api/sponsor-requests').then((r) => r.json()).then((d) => { setList(d); onCount?.(d.filter((x) => x.status === 'new').length); }).catch(() => setList([]));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const link = `${window.location.origin}/sponsor`;
@@ -37,8 +39,10 @@ export default function RequestsPanel({ authFetch, showToast, onOpenEvent, onCou
         <button type="button" className={`${btn} border border-slate-300`} onClick={() => { navigator.clipboard?.writeText(link); showToast?.('Link copied'); }}><Copy className="w-4 h-4" /> Copy link</button>
         <button type="button" className={`${btn} border border-slate-300`} onClick={downloadQr}><QrCode className="w-4 h-4" /> QR code</button>
         <a className={`${btn} border border-slate-300`} href={`https://wa.me/?text=${encodeURIComponent(`Planning an event in Oman? Submit your sponsorship proposal to Monipack: ${link}`)}`} target="_blank" rel="noreferrer"><Share2 className="w-4 h-4" /> Share on WhatsApp</a>
-        <button type="button" className={`${btn} border border-slate-300`} onClick={() => setSettings(!settings)}><Settings2 className="w-4 h-4" /> Page & message settings</button>
+        <button type="button" className={`${btn} border border-slate-300`} onClick={() => { setShowcase(!showcase); setSettings(false); }}><GalleryHorizontalEnd className="w-4 h-4" /> Events showcase</button>
+        <button type="button" className={`${btn} border border-slate-300`} onClick={() => { setSettings(!settings); setShowcase(false); }}><Settings2 className="w-4 h-4" /> Page & message settings</button>
       </div>
+      {showcase && <ShowcaseManager authFetch={authFetch} showToast={showToast} onClose={() => setShowcase(false)} />}
       {settings && <PageSettings authFetch={authFetch} showToast={showToast} onClose={() => setSettings(false)} />}
       {!list ? <div className="py-12 grid place-items-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>
         : !list.length ? <div className={`${card} p-8 text-center text-slate-500`}>No sponsorship requests received yet. Share the public link with event organisers to begin receiving proposals.</div>
@@ -145,7 +149,7 @@ function PageSettings({ authFetch, showToast, onClose }) {
       </div>
       <label className="mt-4 flex items-center gap-3 text-[14px] font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-[#CC1A22]" checked={s.showcase !== false} onChange={(e) => set('showcase', e.target.checked)} />
-        Show approved events (with their photos) on the public page under "Events we have supported"
+        Show the "Events we have supported" showcase on the public page (manage it under Events showcase)
       </label>
       <span className={lab}>Brand logos for the animated showcase (transparent PNG recommended)</span>
       <div className="flex flex-wrap gap-2">
