@@ -59,6 +59,13 @@ export function sponsorPageHtml(indexFile) {
   };
 }
 
+const SC_KEY = 'sponsorship_showcase';
+async function showcaseList() {
+  const { rows } = await query('SELECT value FROM settings WHERE key = $1', [SC_KEY]);
+  const v = rows[0]?.value;
+  return { curated: !!v?.curated, items: Array.isArray(v?.items) ? v.items : [] };
+}
+
 async function pageSettings() {
   const { rows } = await query('SELECT value FROM settings WHERE key = $1', [KEY]);
   const v = rows[0]?.value || {};
@@ -110,9 +117,13 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
     const s = await pageSettings();
     let showcase = [];
     if (s.showcase) {
-      const { rows } = await query(`SELECT title, starts_at, venue, photo_keys->>0 AS photo FROM sponsorship_requests
-        WHERE status = 'approved' AND jsonb_array_length(photo_keys) > 0 ORDER BY starts_at DESC NULLS LAST LIMIT 8`);
-      showcase = rows.map((r) => ({ title: r.title, startsAt: r.starts_at, venue: r.venue, photo: url(r.photo) }));
+      const sc = await showcaseList();
+      if (sc.curated) showcase = sc.items.filter((i) => !i.hidden && i.photo).slice(0, 24).map((i) => ({ title: i.title, startsAt: i.date, venue: i.venue, photo: url(i.photo), caption: i.caption || '' }));
+      else {
+        const { rows } = await query(`SELECT title, starts_at, venue, photo_keys->>0 AS photo FROM sponsorship_requests
+          WHERE status = 'approved' AND jsonb_array_length(photo_keys) > 0 ORDER BY starts_at DESC NULLS LAST LIMIT 8`);
+        showcase = rows.map((r) => ({ title: r.title, startsAt: r.starts_at, venue: r.venue, photo: url(r.photo), caption: '' }));
+      }
     }
     res.set('Cache-Control', 'no-cache');
     res.json({ heading: s.heading, intro: s.intro, terms: s.terms, logos: s.logos.map(url), banner: url(s.banner), showcase });
@@ -127,6 +138,42 @@ export function registerSponsorRequestRoutes(app, { authMiddleware, superAdminOn
     if (!r || String(r.phone).replace(/\D/g, '').slice(-8) !== digits) throw fail(404, 'No request matches this reference number and phone number.');
     res.json({ ref: r.ref, title: r.title, status: r.status, submittedAt: r.created_at, decidedAt: r.decided_at,
       approvedAmount: r.status === 'approved' && r.approved_amount != null ? Number(r.approved_amount) : null, note: r.status === 'new' ? '' : (r.admin_note || '') });
+  }));
+
+  // Super admin: "Events we have supported" — curated list (add, edit, hide, reorder, remove)
+  const scOut = (i) => ({ ...i, photoUrl: url(i.photo) });
+  app.get('/api/sponsor-showcase', ...admin, h(async (req, res) => {
+    const sc = await showcaseList();
+    const used = new Set(sc.items.map((i) => i.photo));
+    const { rows } = await query(`
+      SELECT 'request' AS source, id, title, starts_at, venue, photo_keys->>0 AS photo FROM sponsorship_requests WHERE status = 'approved' AND jsonb_array_length(photo_keys) > 0
+      UNION ALL
+      SELECT 'event' AS source, id, title, starts_at, venue, poster_key AS photo FROM sponsorship_events WHERE poster_key IS NOT NULL
+      ORDER BY starts_at DESC NULLS LAST LIMIT 60`);
+    const seen = new Set();
+    const suggestions = rows.filter((r) => r.photo && !used.has(r.photo) && !seen.has(r.photo) && seen.add(r.photo))
+      .map((r) => ({ key: `${r.source}:${r.id}`, title: r.title, date: r.starts_at, venue: r.venue || '', photo: r.photo, photoUrl: url(r.photo) }));
+    res.json({ curated: sc.curated, items: sc.items.map(scOut), suggestions });
+  }));
+  app.put('/api/sponsor-showcase', ...admin, largeJsonParser, h(async (req, res) => {
+    const cur = await showcaseList();
+    const known = new Map(cur.items.map((i) => [i.id, i]));
+    const { rows: sug } = await query(`SELECT photo_keys->>0 AS photo FROM sponsorship_requests WHERE status = 'approved'
+      UNION SELECT poster_key FROM sponsorship_events WHERE poster_key IS NOT NULL`);
+    const allowed = new Set(sug.map((r) => r.photo).filter(Boolean));
+    const items = [];
+    for (const it of (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 40)) {
+      const prev = known.get(String(it.id || ''));
+      let photo = prev?.photo || null;
+      if (it.image) { const img = decodeImage(it.image, 6 * 1024 * 1024); if (!img) throw fail(400, 'One of the images could not be processed. Please upload JPG or PNG files.'); photo = write(img); }
+      else if (!prev && it.photo && allowed.has(it.photo)) photo = it.photo;
+      const title = clean(it.title, 120);
+      if (!title) throw fail(400, 'Each showcased event needs a title.');
+      if (!photo) throw fail(400, `Please add an image for "${title}".`);
+      items.push({ id: prev?.id || Math.random().toString(36).slice(2, 10), title, venue: clean(it.venue, 120), caption: clean(it.caption, 160), date: iso(it.date), photo, hidden: it.hidden === true });
+    }
+    await query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [SC_KEY, JSON.stringify({ curated: true, items })]);
+    res.json({ curated: true, items: items.map(scOut) });
   }));
 
   // Super admin: QR code of the public link, for posters and flyers
