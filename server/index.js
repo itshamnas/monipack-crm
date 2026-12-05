@@ -143,6 +143,7 @@ const LARGE_BODY_ROUTES = [
   /^\/api\/up\/[^/]+\/photos$/,
   /^\/api\/sponsor-requests$/,
   /^\/api\/sponsor-page\/settings$/,
+  /^\/api\/sponsor-showcase$/,
 ];
 const smallJsonParser = express.json({ limit: '1mb' });
 app.use((req, res, next) => (LARGE_BODY_ROUTES.some((re) => re.test(req.path)) ? next() : smallJsonParser(req, res, next)));

@@ -63,7 +63,7 @@ export default function SponsorRequest() {
   const logos = page?.logos || [];
   const strip = logos.length ? Array.from({ length: Math.ceil(8 / logos.length) }).flatMap(() => logos) : [];
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 overflow-x-clip">
       <header className="relative bg-[#0B1120] text-white overflow-hidden isolate">
         {page?.banner && <img src={getApiUrl(page.banner)} alt="" className="absolute inset-0 -z-10 w-full h-full object-cover mp-sr-kenburns" />}
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#0B1120]/45 via-[#0B1120]/60 to-[#0B1120]/95" />
@@ -189,24 +189,7 @@ export default function SponsorRequest() {
             </div>
           </div>
         )}
-        {page?.showcase?.length > 0 && (
-          <section className="mt-10" aria-labelledby="sr-showcase">
-            <h2 id="sr-showcase" className="text-[20px] font-extrabold text-slate-900">Events we have supported</h2>
-            <p className="text-[14px] text-slate-500">A selection of events sponsored by Monipack and its brands.</p>
-            <ul className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {page.showcase.map((e, i) => (
-                <li key={i} className="group relative aspect-[4/5] sm:aspect-square rounded-2xl overflow-hidden bg-slate-200 mp-sr-rise" style={{ animationDelay: `${i * 0.06}s` }}>
-                  <img src={getApiUrl(e.photo)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
-                  <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                  <span className="absolute bottom-0 p-3 text-white">
-                    <b className="block text-[14px] leading-snug">{e.title}</b>
-                    <span className="block text-[11.5px] text-white/80">{[e.startsAt && new Date(e.startsAt).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }), e.venue].filter(Boolean).join(' · ')}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {page?.showcase?.length > 0 && <Showcase items={page.showcase} />}
         <p className="mt-8 text-center text-[12.5px] text-slate-500">Morooj Nizwa International LLC · www.monipack.com · www.shop.monipack.com</p>
       </main>
     </div>
@@ -258,5 +241,46 @@ function TrackRequest({ onClose }) {
           <p className="mt-2 text-[12.5px] opacity-75">Submitted {new Date(res.submittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}{res.decidedAt ? ` · Decided ${new Date(res.decidedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
         </div>); })()}
     </div>
+  );
+}
+
+/** "Events we have supported": a full-width cinematic band that keeps moving; pauses on hover or touch. */
+function Showcase({ items }) {
+  const moving = items.length >= 3;
+  const set = moving ? Array.from({ length: Math.ceil(6 / items.length) }).flatMap(() => items) : items;
+  const when = (e) => [e.startsAt && new Date(e.startsAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), e.venue].filter(Boolean).join(' · ');
+  const Card = ({ e, i, dup }) => (
+    <li className="mp-sc-card" aria-hidden={dup || undefined} style={{ '--d': `${(i % 6) * -3.5}s` }}>
+      <img src={getApiUrl(e.photo)} alt={dup ? '' : e.title} loading="lazy" className="mp-sc-img" />
+      <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/0" />
+      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#CC1A22] text-white text-[10.5px] font-bold tracking-wider uppercase shadow">Sponsored by Monipack</span>
+      <span className="absolute bottom-0 left-0 right-0 p-4 text-white">
+        <b className="block text-[17px] leading-snug">{e.title}</b>
+        {e.caption && <span className="block mt-0.5 text-[13px] text-white/90">{e.caption}</span>}
+        {when(e) && <span className="block mt-1 text-[12px] text-white/70">{when(e)}</span>}
+      </span>
+    </li>
+  );
+  return (
+    <section className="mt-12 relative left-1/2 -translate-x-1/2 w-[100vw] bg-[#0B1120] text-white py-10 sm:py-14 overflow-hidden isolate" aria-labelledby="sr-showcase">
+      <div className="absolute -z-10 -bottom-32 right-0 w-96 h-96 rounded-full bg-[#CC1A22]/25 blur-3xl mp-sr-glow" aria-hidden="true" />
+      <div className="max-w-5xl mx-auto px-5 text-center">
+        <p className="text-[12px] tracking-[0.25em] uppercase text-slate-400">Our partnerships</p>
+        <h2 id="sr-showcase" className="mt-2 text-[26px] sm:text-[34px] font-extrabold">Events we have supported</h2>
+        <p className="mt-2 text-[14.5px] text-slate-300">A selection of events sponsored by Monipack and its brands across the Sultanate of Oman.</p>
+      </div>
+      {moving ? (
+        <div className="mt-8 mp-sr-mask mp-sc-wrap">
+          <ul className="mp-sc-track" style={{ '--sc-dur': `${set.length * 7}s` }}>
+            {set.map((e, i) => <Card key={`a${i}`} e={e} i={i} dup={i >= items.length} />)}
+            {set.map((e, i) => <Card key={`b${i}`} e={e} i={i} dup />)}
+          </ul>
+        </div>
+      ) : (
+        <ul className="mt-8 px-5 flex flex-wrap justify-center gap-5">
+          {items.map((e, i) => <Card key={i} e={e} i={i} />)}
+        </ul>
+      )}
+    </section>
   );
 }
